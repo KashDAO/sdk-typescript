@@ -44,6 +44,16 @@ import {
   StartMarketConversationResponseSchema,
 } from '../../src/schemas/market-conversation.js';
 import {
+  GetMarketRequestQuoteResponseSchema,
+  GetMarketRequestResponseSchema,
+  ListMarketRequestsResponseSchema,
+  MarketRequestQuoteSchema,
+  MarketRequestResourceSchema,
+  SubmitMarketRequestBodySchema,
+  SubmitMarketRequestResponseSchema,
+  WithdrawMarketRequestResponseSchema,
+} from '../../src/schemas/market-request.js';
+import {
   PortfolioSummaryResponseSchema,
   PositionResourceSchema,
   PositionsResponseSchema,
@@ -596,6 +606,110 @@ export const FIXTURE_MARKET_CONVERSATION_MESSAGE_BODY = {
   content: 'Will Calgary get more than 10 cm of snow on 1 December 2026?',
   declaredAction: 'create_market' as const,
   timezone: 'America/Edmonton',
+};
+
+/** A request in review: sponsored in part, submitted once. */
+export const FIXTURE_MARKET_REQUEST_SUMMARY = {
+  id: '7d3f4e5a-6b7c-4d8e-9f0a-1b2c3d4e5f60',
+  status: 'submitted' as const,
+  generation: 1,
+  version: 3,
+  conversationId: FIXTURE_MARKET_CONVERSATION.id,
+  title: 'Will Calgary get more than 10 cm of snow on 1 December 2026?',
+  seedAtomic: '20000000',
+  fee: {
+    payer: 'sponsor' as const,
+    sponsoredAtomic: '15000000',
+    youPayAtomic: '5000000',
+    sponsorshipStatus: 'promised' as const,
+  },
+  parkReason: null,
+  market: null,
+  createdAt: '2026-11-21T09:01:00.000Z',
+  updatedAt: '2026-11-21T09:10:00.000Z',
+};
+
+/** The request read after review sent it back for changes. */
+export const FIXTURE_MARKET_REQUEST = {
+  ...FIXTURE_MARKET_REQUEST_SUMMARY,
+  status: 'changes_requested' as const,
+  description: 'Resolves Yes if Environment Canada records more than 10 cm of snow in Calgary.',
+  resolutionCriteria:
+    'The daily snowfall Environment Canada reports for Calgary on 1 December 2026.',
+  endDate: '2026-12-02T07:00:00.000Z',
+  category: 'weather',
+  outcomes: [
+    { label: 'Yes', description: 'More than 10 cm' },
+    { label: 'No', description: null },
+  ],
+  sources: [
+    { name: 'Environment Canada', url: 'https://weather.gc.ca' },
+    { name: null, url: 'https://example.org/snow' },
+  ],
+  failure: null,
+  review: {
+    generation: 1,
+    outcome: 'changes_requested',
+    reasons: ['The resolution source must publish a daily figure.'],
+    amendments: ['Name the Calgary International Airport station.'],
+  },
+  cover: { ready: true, url: 'https://cdn.kash.bot/covers/7d3f4e5a.png' },
+};
+
+export const FIXTURE_MARKET_REQUEST_BLOCKER = {
+  field: 'seed',
+  code: 'seed_below_minimum',
+  message: 'The seed is below the minimum.',
+  suggestion: 'Raise the seed to at least 10 USDC.',
+  retryable: false,
+  minimumAtomic: '10000000',
+};
+
+export const FIXTURE_MARKET_REQUEST_QUOTE = {
+  requestId: FIXTURE_MARKET_REQUEST_SUMMARY.id,
+  status: 'draft' as const,
+  version: 3,
+  seedAtomic: '20000000',
+  minimumSeedAtomic: '10000000',
+  sponsorship: {
+    sponsored: true,
+    sponsoredAtomic: '15000000',
+    youPayAtomic: '5000000',
+    reason: 'eligible',
+  },
+  affordability: {
+    affordable: true,
+    balanceAtomic: '25000000',
+    outstandingAtomic: '0',
+    shortfallAtomic: '0',
+  },
+  launch: { mode: 'kash_and_x' as const, poster: 'account' as const },
+  blockers: [FIXTURE_MARKET_REQUEST_BLOCKER],
+  submittable: false,
+  quotedAt: '2026-11-21T09:09:00.000Z',
+};
+
+export const FIXTURE_MARKET_REQUEST_SUBMISSION = {
+  requestId: FIXTURE_MARKET_REQUEST_SUMMARY.id,
+  generation: 1,
+  status: 'submitted' as const,
+  feePayer: 'sponsor' as const,
+  sponsored: true,
+  sponsoredAmountAtomic: '15000000',
+  contributionAmountAtomic: '5000000',
+  sponsorshipReason: 'eligible',
+  launch: { mode: 'kash_and_x' as const, poster: 'account' as const },
+};
+
+export const FIXTURE_MARKET_REQUEST_WITHDRAWAL = {
+  id: FIXTURE_MARKET_REQUEST_SUMMARY.id,
+  status: 'withdrawn' as const,
+};
+
+export const FIXTURE_MARKET_REQUEST_SUBMIT_BODY = {
+  expectedSponsoredAtomic: '15000000',
+  expectedYouPayAtomic: '5000000',
+  launch: 'auto' as const,
 };
 
 // -----------------------------------------------------------------
@@ -1236,5 +1350,199 @@ describe('wire-shape parity: market conversations', () => {
       MarketConversationTurnSchema.safeParse({ ...FIXTURE_MARKET_CONVERSATION_TURN, revision: 0 })
         .success
     ).toBe(false);
+  });
+});
+
+describe('wire-shape parity: market requests', () => {
+  it('RD-01: the detail, quote, submit, withdraw and list envelopes parse', () => {
+    expectAccepts(
+      GetMarketRequestResponseSchema,
+      { marketRequest: FIXTURE_MARKET_REQUEST, data: FIXTURE_MARKET_REQUEST, _meta: FIXTURE_META },
+      'GetMarketRequestResponse'
+    );
+    expectAccepts(
+      GetMarketRequestQuoteResponseSchema,
+      {
+        quote: FIXTURE_MARKET_REQUEST_QUOTE,
+        data: FIXTURE_MARKET_REQUEST_QUOTE,
+        _meta: FIXTURE_META,
+      },
+      'GetMarketRequestQuoteResponse'
+    );
+    expectAccepts(
+      SubmitMarketRequestResponseSchema,
+      {
+        submission: FIXTURE_MARKET_REQUEST_SUBMISSION,
+        data: FIXTURE_MARKET_REQUEST_SUBMISSION,
+        _meta: { ...FIXTURE_META, idempotent: false },
+      },
+      'SubmitMarketRequestResponse'
+    );
+    expectAccepts(
+      WithdrawMarketRequestResponseSchema,
+      {
+        marketRequest: FIXTURE_MARKET_REQUEST_WITHDRAWAL,
+        data: FIXTURE_MARKET_REQUEST_WITHDRAWAL,
+        _meta: { ...FIXTURE_META, idempotent: false },
+      },
+      'WithdrawMarketRequestResponse'
+    );
+    expectAccepts(
+      ListMarketRequestsResponseSchema,
+      {
+        data: [FIXTURE_MARKET_REQUEST_SUMMARY],
+        pagination: { cursor: null, hasMore: false, limit: 20 },
+        _meta: FIXTURE_META,
+      },
+      'ListMarketRequestsResponse'
+    );
+  });
+
+  it('RD-01: a live request with its market, a parked one, and an unread quote', () => {
+    expectAccepts(
+      MarketRequestResourceSchema,
+      {
+        ...FIXTURE_MARKET_REQUEST,
+        status: 'live',
+        review: null,
+        fee: { ...FIXTURE_MARKET_REQUEST.fee, sponsorshipStatus: 'consumed' },
+        market: { id: '8e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b', verified: true },
+      },
+      'MarketRequestResource (live)'
+    );
+    expectAccepts(
+      MarketRequestResourceSchema,
+      {
+        ...FIXTURE_MARKET_REQUEST,
+        status: 'approved',
+        parkReason: 'insufficient_funds',
+        fee: {
+          payer: 'user',
+          sponsoredAtomic: '0',
+          youPayAtomic: '20000000',
+          sponsorshipStatus: null,
+        },
+        cover: { ready: false, url: null },
+      },
+      'MarketRequestResource (parked)'
+    );
+    expectAccepts(
+      MarketRequestQuoteSchema,
+      {
+        ...FIXTURE_MARKET_REQUEST_QUOTE,
+        affordability: {
+          affordable: null,
+          balanceAtomic: null,
+          outstandingAtomic: null,
+          shortfallAtomic: null,
+        },
+        launch: null,
+      },
+      'MarketRequestQuote (reads failed)'
+    );
+    // A request no submit accepts: nothing was priced, so no cover and no balance.
+    expectAccepts(
+      MarketRequestQuoteSchema,
+      {
+        ...FIXTURE_MARKET_REQUEST_QUOTE,
+        status: 'submitted',
+        sponsorship: null,
+        affordability: null,
+        launch: null,
+      },
+      'MarketRequestQuote (not submittable)'
+    );
+  });
+
+  it('a submittable quote must carry its sponsorship and affordability: one without them is refused', () => {
+    const submittable = { ...FIXTURE_MARKET_REQUEST_QUOTE, blockers: [], submittable: true };
+    // Control: the complete submittable quote parses.
+    expectAccepts(MarketRequestQuoteSchema, submittable, 'MarketRequestQuote (submittable)');
+    for (const [broken, missing] of [
+      [{ ...submittable, sponsorship: null }, ['sponsorship']],
+      [{ ...submittable, affordability: null }, ['affordability']],
+      [
+        { ...submittable, sponsorship: null, affordability: null },
+        ['sponsorship', 'affordability'],
+      ],
+    ] as const) {
+      const parsed = MarketRequestQuoteSchema.safeParse(broken);
+      expect(parsed.success, JSON.stringify(broken)).toBe(false);
+      expect(parsed.error?.issues.map((issue) => issue.path.join('.'))).toEqual(missing);
+    }
+    // Control: the same nulls parse when the quote is not submittable.
+    expectAccepts(
+      MarketRequestQuoteSchema,
+      { ...submittable, submittable: false, sponsorship: null, affordability: null },
+      'MarketRequestQuote (not submittable, nothing judged)'
+    );
+    // The discriminant is a boolean: a quote without it, or with another
+    // value, is refused rather than read as either variant.
+    for (const submittableValue of [undefined, 'true', 1]) {
+      expect(
+        MarketRequestQuoteSchema.safeParse({ ...submittable, submittable: submittableValue })
+          .success,
+        String(submittableValue)
+      ).toBe(false);
+    }
+    // The envelope the client parses refuses it too, so a broken answer is a
+    // parse error, never a blocked submit.
+    expect(
+      GetMarketRequestQuoteResponseSchema.safeParse({ quote: submittable, _meta: FIXTURE_META })
+        .success
+    ).toBe(true);
+    expect(
+      GetMarketRequestQuoteResponseSchema.safeParse({
+        quote: { ...submittable, sponsorship: null },
+        _meta: FIXTURE_META,
+      }).success
+    ).toBe(false);
+  });
+
+  it('SDK-02: a status, park reason, launch or payer added later parses as its string', () => {
+    const later = MarketRequestResourceSchema.parse({
+      ...FIXTURE_MARKET_REQUEST,
+      status: 'a_status_added_later',
+      parkReason: 'a_reason_added_later',
+      fee: { ...FIXTURE_MARKET_REQUEST.fee, payer: 'org', sponsorshipStatus: 'expired' },
+    });
+    expect(later.status).toBe('a_status_added_later');
+    expect(later.parkReason).toBe('a_reason_added_later');
+    expect(later.fee?.payer).toBe('org');
+    const quote = MarketRequestQuoteSchema.parse({
+      ...FIXTURE_MARKET_REQUEST_QUOTE,
+      launch: { mode: 'kash_and_threads', poster: 'partner' },
+    });
+    expect(quote.launch).toEqual({ mode: 'kash_and_threads', poster: 'partner' });
+    // Control: the open enum still refuses what is not a status at all.
+    expect(
+      MarketRequestResourceSchema.safeParse({ ...FIXTURE_MARKET_REQUEST, status: '' }).success
+    ).toBe(false);
+    expect(
+      MarketRequestResourceSchema.safeParse({ ...FIXTURE_MARKET_REQUEST, status: 7 }).success
+    ).toBe(false);
+  });
+
+  it('amounts are digit strings: a decimal, a negative or a number is refused', () => {
+    for (const bad of ['20.5', '-1', 20000000, '', '1e6']) {
+      expect(
+        MarketRequestQuoteSchema.safeParse({ ...FIXTURE_MARKET_REQUEST_QUOTE, seedAtomic: bad })
+          .success,
+        String(bad)
+      ).toBe(false);
+    }
+  });
+
+  it('the submit body is strict: a launch extra or an unknown launch is refused', () => {
+    expectAccepts(SubmitMarketRequestBodySchema, FIXTURE_MARKET_REQUEST_SUBMIT_BODY, 'SubmitBody');
+    expectAccepts(SubmitMarketRequestBodySchema, {}, 'SubmitBody (empty)');
+    for (const bad of [
+      { announceOnCreation: true },
+      { customAnnouncementText: 'gm' },
+      { launch: 'kash_and_threads' },
+      { expectedYouPayAtomic: '5.0' },
+    ]) {
+      expect(SubmitMarketRequestBodySchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
   });
 });

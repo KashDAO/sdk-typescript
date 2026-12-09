@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { KashConflictError, KashTimeoutError, KashValidationError } from '../../src/errors.js';
 import { KashClient } from '../../src/index.js';
+import { SDK_EXACT_SHARE_SELL_API_VERSION } from '../../src/internal/version.js';
 import type { TradeStatus } from '../../src/schemas/trade.js';
 
 import { META } from './_test-utils.js';
@@ -74,6 +75,60 @@ describe('TradesClient', () => {
     expect(autoKey).toBeTypeOf('string');
     expect(autoKey).toMatch(/^[A-Za-z0-9_\-:.]+$/);
     expect(init.body).toContain('"marketId":');
+  });
+
+  it('requires an explicit new API version for exact-share sells before sending them', async () => {
+    const stored = { ...TRADE_BASE, side: 'sell' };
+    const fetchSpy = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      jsonResponse(
+        {
+          trade: stored,
+          data: stored,
+          _meta: { ...META, idempotent: false },
+        },
+        { status: 201 }
+      )
+    );
+    const body = {
+      marketId: TRADE_BASE.marketId,
+      outcomeIndex: 0,
+      amount: '2',
+      side: 'sell' as const,
+      exactShareSell: {
+        tokensInWad: '1500000000000000000',
+        minPriceWad: '450000000000000000',
+      },
+    };
+    const defaultClient = makeKash(fetchSpy);
+    await expect(defaultClient.trades.create(body)).rejects.toMatchObject({
+      code: 'SDK_EXACT_SHARE_SELL_VERSION_REQUIRED',
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const optedInClient = new KashClient({
+      apiKey: 'kash_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+      baseUrl: 'https://api.test.local/v1',
+      apiVersion: SDK_EXACT_SHARE_SELL_API_VERSION,
+      fetch: fetchSpy,
+    });
+    await expect(
+      optedInClient.trades.create({
+        ...body,
+        exactShareSell: { ...body.exactShareSell, minPriceWad: '1000000000000000001' },
+      })
+    ).rejects.toThrow('Minimum sell price must be positive and at most one USDC per share');
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const boundaryOrder = {
+      ...body,
+      exactShareSell: { ...body.exactShareSell, minPriceWad: '1000000000000000000' },
+    };
+    await optedInClient.trades.create(boundaryOrder);
+    const init = fetchSpy.mock.calls[0]?.[1];
+    expect(new Headers(init?.headers).get('x-kash-api-version')).toBe(
+      SDK_EXACT_SHARE_SELL_API_VERSION
+    );
+    expect(JSON.parse(String(init?.body))).toMatchObject(boundaryOrder);
   });
 
   it('create — every attempt of one call carries the SAME auto key', async () => {

@@ -45,6 +45,7 @@ export default defineConfig({
     schemas: 'src/schemas/index.ts',
     claimable: 'src/claimable.ts',
     'market-conversations': 'src/market-conversations.ts',
+    'market-requests': 'src/market-requests.ts',
   },
   format: ['esm', 'cjs'],
   dts: true,

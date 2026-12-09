@@ -178,5 +178,5 @@ describe('fuzz: parseSignatureHeader (via verifySignature)', () => {
       // Random data will essentially never produce a valid signature.
       expect(result.valid).toBe(false);
     }
-  }, 15_000);
+  });
 });

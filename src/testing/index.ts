@@ -110,6 +110,11 @@ import {
   type MockMarketConversations,
   type MockMarketConversationsOverrides,
 } from './market-conversations.js';
+import {
+  createMockMarketRequests,
+  type MockMarketRequests,
+  type MockMarketRequestsOverrides,
+} from './market-requests.js';
 import { checkOptions, toMockPage, type MockListResult } from './mock-support.js';
 
 import type { HealthCheckResult } from '../client.js';
@@ -352,6 +357,7 @@ export type MockKashClientOverrides = {
   readonly balance?: MockBalanceOverrides;
   readonly partnerAccounts?: MockPartnerAccountsOverrides;
   readonly marketConversations?: MockMarketConversationsOverrides;
+  readonly marketRequests?: MockMarketRequestsOverrides;
   readonly healthCheck?: () => HealthCheckResult | Promise<HealthCheckResult>;
 };
 
@@ -396,6 +402,7 @@ export type MockKashClient = {
     >;
   };
   readonly marketConversations: MockMarketConversations;
+  readonly marketRequests: MockMarketRequests;
   healthCheck(): Promise<HealthCheckResult>;
 };
 
@@ -420,6 +427,7 @@ export function createMockKashClient(overrides: MockKashClientOverrides = {}): M
   const pa = overrides.partnerAccounts ?? {};
   const pw = pa.withdrawals ?? {};
   const mc = overrides.marketConversations ?? {};
+  const mr = overrides.marketRequests ?? {};
 
   return {
     markets: {
@@ -747,6 +755,7 @@ export function createMockKashClient(overrides: MockKashClientOverrides = {}): M
       },
     },
     marketConversations: createMockMarketConversations(mc),
+    marketRequests: createMockMarketRequests(mr),
     healthCheck: async () =>
       overrides.healthCheck
         ? overrides.healthCheck()
@@ -795,6 +804,10 @@ export {
   DEFAULT_MARKET_CONVERSATION_MESSAGE,
   DEFAULT_MARKET_CONVERSATION_STATE,
   DEFAULT_MARKET_CONVERSATION_TURN,
+  DEFAULT_MARKET_REQUEST,
+  DEFAULT_MARKET_REQUEST_QUOTE,
+  DEFAULT_MARKET_REQUEST_SUBMISSION,
+  DEFAULT_MARKET_REQUEST_SUMMARY,
   DEFAULT_PARTNER_ACCOUNT,
   DEFAULT_PARTNER_WITHDRAWAL,
   DEFAULT_PARTNER_WITHDRAWAL_QUOTE,
@@ -815,6 +828,7 @@ export type {
   MockTranscriptPage,
   MockTranscriptResult,
 } from './market-conversations.js';
+export type { MockMarketRequestsOverrides } from './market-requests.js';
 export type { MockListResult, MockPageShape } from './mock-support.js';
 
 export { generateTestWebhookSignature } from './webhook-signature.js';

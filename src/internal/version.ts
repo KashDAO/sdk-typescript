@@ -15,7 +15,7 @@
  * in `tests/unit/user-agent.test.ts` asserts the two stay in sync so
  * a forgotten bump fails CI.
  */
-export const SDK_VERSION = '0.5.0';
+export const SDK_VERSION = '0.6.0';
 
 /**
  * The Kash API version this SDK release was tested against. Sent as
@@ -37,6 +37,9 @@ export const SDK_VERSION = '0.5.0';
  * a SDK upgrade.
  */
 export const SDK_API_VERSION = '2026-08-19';
+
+/** Explicit opt-in API version required by exact-share sell requests. */
+export const SDK_EXACT_SHARE_SELL_API_VERSION = '2026-12-07';
 
 /**
  * The runtime tag added to the `User-Agent`. Best-effort detection;

@@ -40,6 +40,7 @@ Official TypeScript SDK for the [Kash](https://kash.bot) public API.
   - [Traces](#traces)
   - [Balance](#balance)
   - [Market conversations (preview)](#market-conversations-preview)
+  - [Market requests (preview)](#market-requests-preview)
 - [Partner integration](#partner-integration) — accounts for your users, acting for them, withdrawals
 - [Pagination](#pagination)
 - [Polling](#polling)
@@ -166,6 +167,7 @@ bun add @kashdao/sdk
 | `@kashdao/sdk/webhooks`             | Partner webhook payload types and schemas                                                                                                |
 | `@kashdao/sdk/claimable`            | Types and schemas of claiming: `portfolio.claimable()`'s argument and result, and the `position.claimable` payload                       |
 | `@kashdao/sdk/market-conversations` | Types, schemas and the content-refusal guard of market conversations (preview); the methods are on `kash.marketConversations`            |
+| `@kashdao/sdk/market-requests`      | Types, schemas and the submit-blocked guard of market requests (preview); the methods are on `kash.marketRequests`                       |
 | `@kashdao/sdk/testing`              | A fixture-driven mock client and a test webhook signer                                                                                   |
 
 Most integrations import only from `@kashdao/sdk`.
@@ -271,17 +273,17 @@ endpoint for each operation; if your key lacks the scope, the request
 returns `403 INSUFFICIENT_SCOPE` and the SDK throws
 `KashAuthorizationError`.
 
-| Scope              | Unlocks                                                                                                                                                                                                                                                                                                                                            |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `markets:read`     | `kash.markets.list()`, `kash.markets.get()`, `kash.markets.predictions()`. Granted by default on every tier.                                                                                                                                                                                                                                       |
-| `markets:quote`    | `kash.quotes.buy()`, `kash.quotes.sell()`. Split from `markets:read` because quotes are RPC-heavy and customers may want to throttle quote traffic independently. Granted by default.                                                                                                                                                              |
-| `trades:read`      | `kash.trades.list()`, `kash.trades.get()`, `kash.traces.get()`.                                                                                                                                                                                                                                                                                    |
-| `trades:write`     | `kash.trades.create()`, `kash.trades.confirm()`, `kash.trades.waitForCompletion()`.                                                                                                                                                                                                                                                                |
-| `portfolio:read`   | `kash.portfolio.get()`, `kash.portfolio.positions()`, `kash.portfolio.claimable()`, `kash.balance.get()`.                                                                                                                                                                                                                                          |
-| `webhooks:manage`  | `kash.webhooks.list()`, `kash.webhooks.redeliver()`, `kash.webhooks.rotateSecret()`.                                                                                                                                                                                                                                                               |
-| `auth:manage`      | `kash.account.usage()` plus API key self-service in the app (issue / list / revoke own keys — those operations aren't exposed in the SDK yet).                                                                                                                                                                                                     |
-| `markets:write`    | `kash.marketConversations.start()`, `kash.marketConversations.sendMessage()`, `kash.marketConversations.list()`, `kash.marketConversations.get()`, `kash.marketConversations.messages()`, `kash.marketConversations.waitForReply()`: the market creation API (preview). Never granted by default; available when the market creation API launches. |
-| `partner:accounts` | Partner keys only: every `kash.partnerAccounts` method, its `withdrawals` included. See [Partner integration](#partner-integration).                                                                                                                                                                                                               |
+| Scope              | Unlocks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `markets:read`     | `kash.markets.list()`, `kash.markets.get()`, `kash.markets.predictions()`. Granted by default on every tier.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `markets:quote`    | `kash.quotes.buy()`, `kash.quotes.sell()`. Split from `markets:read` because quotes are RPC-heavy and customers may want to throttle quote traffic independently. Granted by default.                                                                                                                                                                                                                                                                                                                                                                 |
+| `trades:read`      | `kash.trades.list()`, `kash.trades.get()`, `kash.traces.get()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `trades:write`     | `kash.trades.create()`, `kash.trades.confirm()`, `kash.trades.waitForCompletion()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `portfolio:read`   | `kash.portfolio.get()`, `kash.portfolio.positions()`, `kash.portfolio.claimable()`, `kash.balance.get()`.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `webhooks:manage`  | `kash.webhooks.list()`, `kash.webhooks.redeliver()`, `kash.webhooks.rotateSecret()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `auth:manage`      | `kash.account.usage()` plus API key self-service in the app (issue / list / revoke own keys — those operations aren't exposed in the SDK yet).                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `markets:write`    | `kash.marketConversations.start()`, `kash.marketConversations.sendMessage()`, `kash.marketConversations.list()`, `kash.marketConversations.get()`, `kash.marketConversations.messages()`, `kash.marketConversations.waitForReply()`, `kash.marketRequests.list()`, `kash.marketRequests.get()`, `kash.marketRequests.quote()`, `kash.marketRequests.submit()`, `kash.marketRequests.withdraw()`, `kash.marketRequests.waitForStatus()`: the market creation API (preview). Never granted by default; available when the market creation API launches. |
+| `partner:accounts` | Partner keys only: every `kash.partnerAccounts` method, its `withdrawals` included. See [Partner integration](#partner-integration).                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 > **`kash.healthCheck()` is the only fully public method** — no API
 > key required. Every other resource method authenticates via API key.
@@ -1114,6 +1116,111 @@ import {
 classes: the client builds both. See
 [`examples/09-market-conversation.ts`](./examples/09-market-conversation.ts).
 
+### Market requests (preview)
+
+> **Preview.** Every method answers `503 ROUTE_DISABLED`
+> (`KashMaintenanceError`) until the market creation API launches, and this
+> surface may change in a minor release before then.
+
+A market request is the draft a conversation produced: once a reply says
+`readyToPublish`, the conversation's state carries its `marketRequestId`.
+Read the price, show it to the user, submit, and follow the request through
+review until it is live. The user pays, exactly as when they create a market
+in the Kash app. Submitting moves no money: the seed is debited after review
+approves the request.
+
+```ts
+const quote = await kash.marketRequests.quote(requestId);
+// quote.seedAtomic, quote.sponsorship (sponsoredAtomic, youPayAtomic),
+// quote.affordability, quote.launch, quote.blockers, quote.submittable.
+// sponsorship and affordability are null when the request cannot be submitted.
+
+if (quote.submittable && quote.sponsorship !== null) {
+  const { submission } = await kash.marketRequests.submit(
+    requestId,
+    {
+      // The price the user saw: a smaller cover or a higher price is refused.
+      expectedSponsoredAtomic: quote.sponsorship.sponsoredAtomic,
+      expectedYouPayAtomic: quote.sponsorship.youPayAtomic,
+    },
+    { idempotencyKey: `${jobId}:submit` }
+  );
+
+  const request = await kash.marketRequests.waitForStatus(requestId);
+  // request.status: 'live' (request.market.id), 'changes_requested'
+  // (request.review), 'failed', 'rejected' or 'withdrawn'
+}
+```
+
+Requires the `markets:write` scope on every method, reads included. A partner
+key names the user with `{ account }` on each call.
+
+- **Status.** `draft`, `submitted`, `changes_requested`, `approved`,
+  `dispatching`, `live`, `failed`, `rejected` or `withdrawn`. The set is open:
+  a status Kash adds later reaches you as its string, so treat one you do not
+  know as in progress. `parkReason` says why publishing waits on funds
+  (`insufficient_funds`, `funding_halted`); `market` is set once `live`.
+- **The price.** `quote` reports the seed, Kash's cover and what the user
+  pays, whether their balance covers it (`affordable: null` when the balance
+  could not be read just now: quote again), the launch an `auto` submit would
+  take, and every blocker. Pass `sponsorship.sponsoredAtomic` and
+  `sponsorship.youPayAtomic` back to `submit` as `expectedSponsoredAtomic`
+  and `expectedYouPayAtomic`. Without them no price is enforced.
+- **Launch.** `launch: 'auto'` (the default) keeps a launch already chosen
+  for the request, and otherwise announces from the user's own X account when
+  one is connected and launches Kash only when none is. `'kash_and_x'` is
+  refused `CREATOR_X_ACCOUNT_REQUIRED` without a connected account;
+  `'kash_only'` posts nothing from the user's account. The result's `launch`
+  says who posts: `account`, `creator` (the account is read-only, so the user
+  is asked to post it) or `none`.
+- **Refusals.** A blocked submit throws `KashValidationError`
+  (`MARKET_REQUEST_SUBMIT_BLOCKED`), and nothing is written.
+  `isMarketRequestSubmitBlocked(err)` narrows `err.extensions.blockers`, the
+  same list a quote returns; a blocker with `retryable: true` (a cover still
+  being made) clears by waiting. `MARKET_REQUEST_NOT_READY` and
+  `MARKET_REQUEST_TEMPLATE_REFUSED` (`KashConflictError`) mean the
+  conversation must continue; `MARKET_REQUEST_CONFLICT` means the request
+  changed under the submit, so read it, quote again and retry. The other
+  `409`s (`CREATOR_X_ACCOUNT_REQUIRED`, `CREATOR_WALLET_REQUIRED`, ...) say
+  in `err.message` what the user must do.
+- **Revising.** After `changes_requested`, `request.review` holds Kash's
+  feedback. Send a message to the same conversation to revise the draft, then
+  quote and submit again.
+- **Withdrawing.** `withdraw(requestId)` works from `draft`, `submitted` and
+  `changes_requested`; otherwise it throws `KashConflictError`
+  (`MARKET_REQUEST_NOT_WITHDRAWABLE`), whose message names the status.
+- **Waiting.** `waitForStatus(requestId, { until?, timeoutMs?, pollIntervalMs?, onStatus?, signal? })`
+  polls `get` until `until(status)` is true. By default it stops on `live`,
+  `failed`, `rejected`, `withdrawn` or `changes_requested`, and never on a
+  status it does not know. It throws `KashTimeoutError` (`SDK_POLL_TIMEOUT`)
+  after `timeoutMs` (default 600 s; polls every 10 s by default, at least
+  1 s, each poll counting toward your rate limit). Review can take longer
+  than that: the request is unaffected, so wait again or read it later.
+- **Idempotency.** The SDK keys `submit` and `withdraw`, so its own retries
+  never submit twice. Pass your own `idempotencyKey` to make a retry of the
+  whole call safe: the API returns the stored answer and charges no daily
+  allowance again. The results carry `idempotentReplay`, read from the
+  `Idempotent-Replay` header.
+- **Limits.** Daily submission limits throw `KashRateLimitError` with code
+  `MARKET_CREATION_DAILY_LIMIT_REACHED` and `retryAfterSeconds` until
+  00:00 UTC.
+- **Ids.** Request ids are UUIDs, checked before sending. An unknown request,
+  or one that is not yours, throws `KashNotFoundError`
+  (`MARKET_REQUEST_NOT_FOUND`), the same for both.
+
+The argument and result types (`MarketRequestQuote`, `MarketRequestResource`,
+`MarketRequestSubmitResult`, ...), their schemas and the guard come from
+`@kashdao/sdk/market-requests`:
+
+```ts
+import {
+  isMarketRequestSubmitBlocked,
+  type MarketRequestQuote,
+} from '@kashdao/sdk/market-requests';
+```
+
+See [`examples/10-market-request.ts`](./examples/10-market-request.ts).
+
 ## Partner integration
 
 A partner (an organisation with a partner API key and the
@@ -1145,8 +1252,9 @@ await kash.portfolio.positions({}, { account: accountId });
 
 `account` is accepted by `balance`, `trades` (every method,
 `waitForCompletion` included), `portfolio` (including `watchPositions`),
-`redemptions`, `traces` and `marketConversations` (every method,
-`waitForReply` included). Markets and quotes act for no account, and the
+`redemptions`, `traces`, `marketConversations` (every method,
+`waitForReply` included) and `marketRequests` (every method,
+`waitForStatus` included). Markets and quotes act for no account, and the
 `partnerAccounts` methods name the account in the path, so those methods do
 not take `account`: the API would refuse the header with
 `400 ACCOUNT_HEADER_NOT_ALLOWED`, and the types stop it compiling. For the
@@ -1370,7 +1478,9 @@ cursor bug).
 `trades.waitForCompletion(id)` polls until the trade reaches a terminal
 status (`completed`, `failed`, or `rejected`). For a market conversation,
 `marketConversations.waitForReply(id, { message })` waits for the
-assistant's reply (see [Market conversations](#market-conversations-preview)).
+assistant's reply (see [Market conversations](#market-conversations-preview)),
+and `marketRequests.waitForStatus(id)` follows a submitted market request
+through review (see [Market requests](#market-requests-preview)).
 
 ```ts
 const done = await kash.trades.waitForCompletion(tradeId, {
@@ -2311,10 +2421,11 @@ brotli-compressed:
 | `@kashdao/sdk`                      | 24 KB |
 | `@kashdao/sdk/partner`              | 1 KB  |
 | `@kashdao/sdk/schemas`              | 5 KB  |
-| `@kashdao/sdk/testing`              | 9 KB  |
+| `@kashdao/sdk/testing`              | 11 KB |
 | `@kashdao/sdk/webhooks`             | 5 KB  |
 | `@kashdao/sdk/claimable`            | 2 KB  |
 | `@kashdao/sdk/market-conversations` | 2 KB  |
+| `@kashdao/sdk/market-requests`      | 2 KB  |
 
 Verify locally with `pnpm build && pnpm size`.
 

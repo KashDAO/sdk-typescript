@@ -28,6 +28,7 @@ import { describe, expect, it } from 'vitest';
 import * as SdkClaimable from '../../src/claimable.js';
 import * as Sdk from '../../src/index.js';
 import * as SdkMarketConversations from '../../src/market-conversations.js';
+import * as SdkMarketRequests from '../../src/market-requests.js';
 import * as SdkPartner from '../../src/partner.js';
 import * as SdkSchemas from '../../src/schemas/index.js';
 import * as SdkWebhooks from '../../src/webhooks.js';
@@ -371,6 +372,72 @@ describe('market-conversations subpath surface', () => {
   it('the snapshot list is alphabetised', () => {
     expect([...EXPECTED_MARKET_CONVERSATIONS_VALUE_EXPORTS]).toEqual(
       [...EXPECTED_MARKET_CONVERSATIONS_VALUE_EXPORTS].sort()
+    );
+  });
+});
+
+/**
+ * `@kashdao/sdk/market-requests`: the schemas of market requests and the
+ * submit-blocked guard (`MarketRequestsClient` and the results are types only).
+ * Served here, not from `@kashdao/sdk/schemas`, the root or
+ * `@kashdao/sdk/market-conversations`, whose surfaces may not grow.
+ */
+const EXPECTED_MARKET_REQUESTS_VALUE_EXPORTS = [
+  'GetMarketRequestQuoteResponseSchema',
+  'GetMarketRequestResponseSchema',
+  'ListMarketRequestsResponseSchema',
+  'MarketRequestAffordabilitySchema',
+  'MarketRequestBlockerSchema',
+  'MarketRequestFeePayerSchema',
+  'MarketRequestFeeSchema',
+  'MarketRequestLaunchChoiceSchema',
+  'MarketRequestLaunchModeSchema',
+  'MarketRequestLaunchPosterSchema',
+  'MarketRequestLaunchSchema',
+  'MarketRequestParkReasonSchema',
+  'MarketRequestQuoteSchema',
+  'MarketRequestResourceSchema',
+  'MarketRequestReviewSchema',
+  'MarketRequestSponsorshipSchema',
+  'MarketRequestSponsorshipStatusSchema',
+  'MarketRequestStatusSchema',
+  'MarketRequestSubmissionSchema',
+  'MarketRequestSummarySchema',
+  'MarketRequestWithdrawalSchema',
+  'SubmitMarketRequestBodySchema',
+  'SubmitMarketRequestResponseSchema',
+  'WithdrawMarketRequestResponseSchema',
+  'isMarketRequestSubmitBlocked',
+];
+
+describe('market-requests subpath surface', () => {
+  it('exports exactly the expected set of value names: the guard, and schemas', () => {
+    expect(Object.keys(SdkMarketRequests).sort()).toEqual(
+      [...EXPECTED_MARKET_REQUESTS_VALUE_EXPORTS].sort()
+    );
+    for (const [name, value] of Object.entries(SdkMarketRequests)) {
+      if (name.startsWith('is')) {
+        expect(typeof value, name).toBe('function');
+        continue;
+      }
+      expect(typeof (value as { safeParse?: unknown }).safeParse, name).toBe('function');
+    }
+  });
+
+  it('none of them is also served from the root, the schemas or the conversations entry', () => {
+    const elsewhere = new Set([
+      ...Object.keys(Sdk),
+      ...Object.keys(SdkSchemas),
+      ...Object.keys(SdkMarketConversations),
+    ]);
+    expect(EXPECTED_MARKET_REQUESTS_VALUE_EXPORTS.filter((name) => elsewhere.has(name))).toEqual(
+      []
+    );
+  });
+
+  it('the snapshot list is alphabetised', () => {
+    expect([...EXPECTED_MARKET_REQUESTS_VALUE_EXPORTS]).toEqual(
+      [...EXPECTED_MARKET_REQUESTS_VALUE_EXPORTS].sort()
     );
   });
 });

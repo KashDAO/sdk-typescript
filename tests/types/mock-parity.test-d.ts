@@ -42,7 +42,8 @@ type Subclients =
   | 'traces'
   | 'balance'
   | 'partnerAccounts'
-  | 'marketConversations';
+  | 'marketConversations'
+  | 'marketRequests';
 
 describe('MockKashClient parameter parity with KashClient', () => {
   it('every shared method takes the same parameters', () => {

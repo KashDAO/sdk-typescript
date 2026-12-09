@@ -18,6 +18,12 @@ import type {
   MarketConversationState,
   MarketConversationTurn,
 } from '../schemas/market-conversation.js';
+import type {
+  MarketRequestQuote,
+  MarketRequestResource,
+  MarketRequestSubmission,
+  MarketRequestSummary,
+} from '../schemas/market-request.js';
 import type { MarketResource, PredictionResource } from '../schemas/market.js';
 import type { PartnerAccountResource } from '../schemas/partner-account.js';
 import type {
@@ -403,4 +409,76 @@ export const DEFAULT_MARKET_CONVERSATION_TURN: MarketConversationTurn = {
   revision: 1,
   createdAt: ISO_FIXED,
   updatedAt: ISO_FIXED,
+};
+
+/** Default {@link MarketRequestSummary}: a draft a conversation just made, not yet submitted. */
+export const DEFAULT_MARKET_REQUEST_SUMMARY: MarketRequestSummary = {
+  id: '00000000-0000-4000-8000-0000000000e1',
+  status: 'draft',
+  generation: 0,
+  version: 1,
+  conversationId: DEFAULT_MARKET_CONVERSATION.id,
+  title: 'Will Calgary get more than 10 cm of snow on 1 December 2026?',
+  seedAtomic: '20000000',
+  fee: null,
+  parkReason: null,
+  market: null,
+  createdAt: ISO_FIXED,
+  updatedAt: ISO_FIXED,
+};
+
+/** Default {@link MarketRequestResource}: the draft of {@link DEFAULT_MARKET_REQUEST_SUMMARY}, its cover ready. */
+export const DEFAULT_MARKET_REQUEST: MarketRequestResource = {
+  ...DEFAULT_MARKET_REQUEST_SUMMARY,
+  description: 'Resolves Yes if Environment Canada records more than 10 cm of snow in Calgary.',
+  resolutionCriteria:
+    'The daily snowfall Environment Canada reports for Calgary on 1 December 2026.',
+  endDate: '2026-12-02T07:00:00.000Z',
+  category: 'weather',
+  outcomes: [
+    { label: 'Yes', description: null },
+    { label: 'No', description: null },
+  ],
+  sources: [{ name: 'Environment Canada', url: 'https://weather.gc.ca' }],
+  failure: null,
+  review: null,
+  cover: { ready: true, url: 'https://cdn.kash.bot/covers/mock.png' },
+};
+
+/** Default {@link MarketRequestQuote}: submittable, the user paying the whole 20 USDC seed. */
+export const DEFAULT_MARKET_REQUEST_QUOTE: MarketRequestQuote = {
+  requestId: DEFAULT_MARKET_REQUEST.id,
+  status: 'draft',
+  version: 1,
+  seedAtomic: '20000000',
+  minimumSeedAtomic: '10000000',
+  sponsorship: {
+    sponsored: false,
+    sponsoredAtomic: '0',
+    youPayAtomic: '20000000',
+    reason: 'programme_disabled',
+  },
+  affordability: {
+    affordable: true,
+    balanceAtomic: '25000000',
+    outstandingAtomic: '0',
+    shortfallAtomic: '0',
+  },
+  launch: { mode: 'kash_only', poster: 'none' },
+  blockers: [],
+  submittable: true,
+  quotedAt: ISO_FIXED,
+};
+
+/** Default {@link MarketRequestSubmission}: the quote above, submitted. */
+export const DEFAULT_MARKET_REQUEST_SUBMISSION: MarketRequestSubmission = {
+  requestId: DEFAULT_MARKET_REQUEST.id,
+  generation: 1,
+  status: 'submitted',
+  feePayer: 'user',
+  sponsored: false,
+  sponsoredAmountAtomic: '0',
+  contributionAmountAtomic: '20000000',
+  sponsorshipReason: 'programme_disabled',
+  launch: { mode: 'kash_only', poster: 'none' },
 };

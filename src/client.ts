@@ -25,6 +25,7 @@ import { z } from 'zod';
 import { AccountClient } from './clients/account.js';
 import { BalanceClient } from './clients/balance.js';
 import { MarketConversationsClient } from './clients/market-conversations.js';
+import { MarketRequestsClient } from './clients/market-requests.js';
 import { MarketsClient } from './clients/markets.js';
 import { PartnerAccountsClient } from './clients/partner-accounts.js';
 import { PortfolioClient } from './clients/portfolio.js';
@@ -82,6 +83,12 @@ export class KashClient {
    * Answers `503 ROUTE_DISABLED` until the market creation API launches.
    */
   readonly marketConversations: MarketConversationsClient;
+  /**
+   * Preview: the market creation API's market requests (`markets:write`):
+   * quote, submit, follow and withdraw what a conversation drafted. Answers
+   * `503 ROUTE_DISABLED` until the market creation API launches.
+   */
+  readonly marketRequests: MarketRequestsClient;
 
   /**
    * The validated, normalised config — exposed read-only for
@@ -115,6 +122,7 @@ export class KashClient {
     this.balance = new BalanceClient(this.http);
     this.partnerAccounts = new PartnerAccountsClient(this.http);
     this.marketConversations = new MarketConversationsClient(this.http);
+    this.marketRequests = new MarketRequestsClient(this.http);
   }
 
   /**

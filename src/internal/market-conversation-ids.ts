@@ -5,7 +5,7 @@
 
 import { KashValidationError } from '../errors.js';
 
-import { validateUuid } from './request-options.js';
+import { canonicalUuid, validateUuid } from './request-options.js';
 
 import type { MarketConversationMessageResource } from '../schemas/market-conversation.js';
 
@@ -22,8 +22,7 @@ export type ConversationMessageRef = Pick<
  * upper-case form of a real id `404 MARKET_CONVERSATION_NOT_FOUND`.
  */
 export function canonicalConversationId(conversationId: string): string {
-  validateUuid(conversationId, 'conversationId');
-  return conversationId.toLowerCase();
+  return canonicalUuid(conversationId, 'conversationId');
 }
 
 /**

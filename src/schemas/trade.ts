@@ -107,6 +107,28 @@ export const CreateTradeBodySchema = z
     marketId: z.guid(),
     outcomeIndex: z.number().int().nonnegative(),
     amount: UsdcAmountSchema,
+    exactShareSell: z
+      .object({
+        tokensInWad: z
+          .string()
+          .regex(/^[1-9][0-9]{0,38}$/)
+          .pipe(
+            z
+              .string()
+              .refine(
+                (size) => BigInt(size) <= (1n << 128n) - 1n,
+                'Share amount exceeds the on-chain range'
+              )
+          ),
+        minPriceWad: z
+          .string()
+          .regex(
+            /^(?:[1-9][0-9]{0,17}|10{18})$/,
+            'Minimum sell price must be positive and at most one USDC per share'
+          ),
+      })
+      .strict()
+      .optional(),
     side: TradeSideSchema,
     clientRequestId: ClientRequestIdSchema.optional(),
     /** DX #1: customer-supplied tags echoed in the trade row + every webhook. */
@@ -118,7 +140,11 @@ export const CreateTradeBodySchema = z
      */
     ambassadorToken: AmbassadorTokenSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((body) => body.exactShareSell === undefined || body.side === 'sell', {
+    path: ['exactShareSell'],
+    message: 'Exact shares are only valid for sells',
+  });
 
 export type CreateTradeBody = z.infer<typeof CreateTradeBodySchema>;
 
@@ -166,6 +192,10 @@ export const TradeResourceSchema = z.object({
     )
     .nullable(),
   tokensOut: z.string().regex(/^\d+$/).nullable(),
+  tokensSoldWad: z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .optional(),
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
   /**

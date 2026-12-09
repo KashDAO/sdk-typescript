@@ -100,6 +100,34 @@ export const KASH_ERROR_CODE = Object.freeze({
    * expired since it was read). Send again with a live key of the same user.
    */
   MARKET_CONVERSATION_NOT_WRITABLE: 'MARKET_CONVERSATION_NOT_WRITABLE',
+  /** 404: the market request is unknown or not visible to this key, the same for both by design. */
+  MARKET_REQUEST_NOT_FOUND: 'MARKET_REQUEST_NOT_FOUND',
+  /** 422: the request cannot be submitted yet; `extensions.blockers` lists every blocker. */
+  MARKET_REQUEST_SUBMIT_BLOCKED: 'MARKET_REQUEST_SUBMIT_BLOCKED',
+  /** 409: the request changed during the submit; read it again (`extensions.reason`). */
+  MARKET_REQUEST_CONFLICT: 'MARKET_REQUEST_CONFLICT',
+  /** 409: the assistant has not marked the draft ready; continue the conversation. */
+  MARKET_REQUEST_NOT_READY: 'MARKET_REQUEST_NOT_READY',
+  /** 409: the partner account is not active, so its requests cannot be changed. */
+  MARKET_REQUEST_NOT_WRITABLE: 'MARKET_REQUEST_NOT_WRITABLE',
+  /** 409: the market's template cannot launch the draft; continue the conversation. */
+  MARKET_REQUEST_TEMPLATE_REFUSED: 'MARKET_REQUEST_TEMPLATE_REFUSED',
+  /** 409: custom announcement text awaits review; submit again once approved. */
+  MARKET_REQUEST_ANNOUNCEMENT_REVIEW_REQUIRED: 'MARKET_REQUEST_ANNOUNCEMENT_REVIEW_REQUIRED',
+  /** 409: a launch boost bought in the Kash app awaits the market; finish there. */
+  MARKET_REQUEST_LAUNCH_BOOST_EXISTS: 'MARKET_REQUEST_LAUNCH_BOOST_EXISTS',
+  /** 409: the request already has its announcement; submit with `launch` omitted or `auto`. */
+  MARKET_REQUEST_LAUNCH_FIXED: 'MARKET_REQUEST_LAUNCH_FIXED',
+  /** 409: only a draft, in-review or changes-requested request can be withdrawn (`requestStatus`). */
+  MARKET_REQUEST_NOT_WITHDRAWABLE: 'MARKET_REQUEST_NOT_WITHDRAWABLE',
+  /** 409: the request is for a chain the API does not launch markets on. */
+  MARKET_REQUEST_CHAIN_UNSUPPORTED: 'MARKET_REQUEST_CHAIN_UNSUPPORTED',
+  /** 422: the body names a launch option the API does not offer yet. */
+  MARKET_REQUEST_LAUNCH_EXTRAS_UNAVAILABLE: 'MARKET_REQUEST_LAUNCH_EXTRAS_UNAVAILABLE',
+  /** 409: the user has no Solana wallet yet; they sign in to the Kash app once. */
+  CREATOR_WALLET_REQUIRED: 'CREATOR_WALLET_REQUIRED',
+  /** 409: the launch announces from the user's X account and none is connected. */
+  CREATOR_X_ACCOUNT_REQUIRED: 'CREATOR_X_ACCOUNT_REQUIRED',
   /** 429: a rate limit ran out; see `retryAfterSeconds`. */
   RATE_LIMIT_EXCEEDED: 'RATE_LIMIT_EXCEEDED',
   /** 503: the route is switched off for now; `extensions.flag` names it. */

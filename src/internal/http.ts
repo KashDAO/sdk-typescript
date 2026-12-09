@@ -128,7 +128,7 @@ export class KashHttpClient {
   private readonly fetchImpl: FetchLike;
   private readonly hooks: KashClientHooks;
   private readonly customHeaders: Readonly<Record<string, string>>;
-  private readonly apiVersion: string;
+  readonly apiVersion: string;
   /** `null` when `conditionalRequests` is off. */
   private readonly conditionalCache: ConditionalCache | null;
 

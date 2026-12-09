@@ -15,12 +15,13 @@
  *     hit the high-value gate. The token is returned ONCE here.
  */
 
-import { KashConflictError, KashError } from '../errors.js';
+import { KashConflictError, KashError, KashValidationError } from '../errors.js';
 import { autoIdempotencyKey } from '../internal/idempotency-key.js';
 import { buildPage, type Page } from '../internal/pagination.js';
 import { pollTiming, pollUntil } from '../internal/polling.js';
 import { parseRequestBody } from '../internal/request-body.js';
 import { accountOverrides, type AccountRequestOverrides } from '../internal/request-options.js';
+import { SDK_EXACT_SHARE_SELL_API_VERSION } from '../internal/version.js';
 import {
   ConfirmTradeResponseSchema,
   CreateTradeBodySchema,
@@ -142,6 +143,12 @@ export class TradesClient {
     // Fail-fast on the client. Mirror of the server's body schema —
     // catches the bug at the call site rather than after a 400 round trip.
     parseRequestBody(CreateTradeBodySchema, body, 'trades.create');
+    if (body.exactShareSell && this.http.apiVersion !== SDK_EXACT_SHARE_SELL_API_VERSION) {
+      throw new KashValidationError(
+        `Exact-share sells require apiVersion '${SDK_EXACT_SHARE_SELL_API_VERSION}'.`,
+        { code: 'SDK_EXACT_SHARE_SELL_VERSION_REQUIRED' }
+      );
+    }
     const { idempotencyKey: callerKey, ...rest } = opts;
     // One clientRequestId and one Idempotency-Key per call, resolved here,
     // before the transport's retry loop, so every attempt of this call sends

@@ -65,6 +65,14 @@ import {
   type WaitForReplyOptions,
   isMarketContentRefusal,
 } from '../../src/market-conversations.js';
+import {
+  type MarketRequestBlocker,
+  type MarketRequestStatus,
+  type MarketRequestSubmitResult,
+  type SubmitMarketRequestBody,
+  type WaitForMarketRequestStatusOptions,
+  isMarketRequestSubmitBlocked,
+} from '../../src/market-requests.js';
 
 describe('KashClient public surface', () => {
   it('constructs from a config object only — no positional args', () => {
@@ -87,6 +95,7 @@ describe('KashClient public surface', () => {
     expectTypeOf<ClientShape>().toHaveProperty('partnerAccounts');
     expectTypeOf<ClientShape['partnerAccounts']>().toHaveProperty('withdrawals');
     expectTypeOf<ClientShape>().toHaveProperty('marketConversations');
+    expectTypeOf<ClientShape>().toHaveProperty('marketRequests');
   });
 });
 
@@ -309,5 +318,34 @@ describe('pagination', () => {
 describe('quote types', () => {
   it('Quote carries action + amounts + slippage', () => {
     expectTypeOf<Quote>().toBeObject();
+  });
+});
+
+describe('market request types (preview)', () => {
+  it('the status stays open with its known members', () => {
+    expectTypeOf<'changes_requested'>().toMatchTypeOf<MarketRequestStatus>();
+    expectTypeOf<'a_status_added_later'>().toMatchTypeOf<MarketRequestStatus>();
+  });
+
+  it('submit nests the submission beside the replay flag; the launch choice is closed', () => {
+    expectTypeOf<MarketRequestSubmitResult['idempotentReplay']>().toEqualTypeOf<boolean>();
+    expectTypeOf<MarketRequestSubmitResult['submission']['requestId']>().toEqualTypeOf<string>();
+    expectTypeOf<SubmitMarketRequestBody['launch']>().toEqualTypeOf<
+      'auto' | 'kash_and_x' | 'kash_only' | undefined
+    >();
+  });
+
+  it('waitForStatus takes a predicate over the status', () => {
+    expectTypeOf<WaitForMarketRequestStatusOptions['until']>().toEqualTypeOf<
+      ((status: MarketRequestStatus) => boolean) | undefined
+    >();
+  });
+
+  it('isMarketRequestSubmitBlocked narrows unknown to a KashValidationError with its blockers', () => {
+    const err: unknown = null;
+    if (isMarketRequestSubmitBlocked(err)) {
+      expectTypeOf(err).toMatchTypeOf<KashValidationError>();
+      expectTypeOf(err.extensions.blockers).toEqualTypeOf<readonly MarketRequestBlocker[]>();
+    }
   });
 });

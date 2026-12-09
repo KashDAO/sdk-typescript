@@ -14,6 +14,7 @@ single self-contained file you can drop into your own project.
 | [`07-quotes.ts`](./07-quotes.ts)                           | On-chain price quotes (buy/sell) for slippage previews      |
 | [`08-redeem.ts`](./08-redeem.ts)                           | Redeem every settled position once markets resolve          |
 | [`09-market-conversation.ts`](./09-market-conversation.ts) | Draft a market with the market creation assistant (preview) |
+| [`10-market-request.ts`](./10-market-request.ts)           | Quote, submit and follow a drafted market (preview)         |
 
 > **Direct (self-orchestrated) mode** lives in [`@kashdao/protocol-sdk`](https://www.npmjs.com/package/@kashdao/protocol-sdk),
 > a separate package — see its README for examples that drop the Kash backend and sign on the consumer's own infra. Both packages are non-custodial: Kash never holds custody of user funds. On the API path, Kash submits the transactions you request from your wallet using a scoped, revocable permission you grant when you create an API key; with `@kashdao/protocol-sdk` you sign every transaction yourself.

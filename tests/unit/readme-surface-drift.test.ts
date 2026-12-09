@@ -80,6 +80,7 @@ const KNOWN_SUBCLIENTS = new Set([
   'partnerAccounts',
   'redemptions',
   'marketConversations',
+  'marketRequests',
 ]);
 
 /**

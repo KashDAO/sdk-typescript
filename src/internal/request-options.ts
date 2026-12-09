@@ -122,6 +122,17 @@ export function validateUuid(value: unknown, field: string): asserts value is st
 }
 
 /**
+ * `value` as the API matches a UUID path or query id: checked client-side
+ * ({@link validateUuid}, so `../`, `%2F` or a typo fail at the call site) and
+ * lower-cased, because the API compares these ids in lower case and would
+ * answer an upper-case form of a real id `404`.
+ */
+export function canonicalUuid(value: unknown, field: string): string {
+  validateUuid(value, field);
+  return value.toLowerCase();
+}
+
+/**
  * The page size for a list whose API bounds are 1 to 100: `limit` if it is a
  * whole number in that range, else `KashValidationError` before any request.
  * `defaultLimit` is the route's own default (20 on most lists).
