@@ -10,7 +10,13 @@
  * timestamps) so tests using them stay reproducible.
  */
 
-import type { AccountUsage } from '../schemas/account.js';
+import type {
+  AccountKey,
+  AccountResource,
+  AccountSecurityEvent,
+  AccountUsage,
+} from '../schemas/account.js';
+import type { AccountSignup, IssuedAccountKey } from '../schemas/accounts.js';
 import type { BalanceResource } from '../schemas/balance.js';
 import type {
   MarketConversationMessageResource,
@@ -280,6 +286,62 @@ export const DEFAULT_ACCOUNT_USAGE: AccountUsage = {
   auth: {
     '24h': { failures: 0, rateLimitRejections: 0 },
   },
+};
+
+/** Default {@link AccountResource}: an agent account with its wallet provisioned. */
+export const DEFAULT_ACCOUNT: AccountResource = {
+  id: '8a8a8a8a-8a8a-4a8a-8a8a-8a8a8a8a8a8a',
+  createdAt: ISO_FIXED,
+  operatedBy: 'agent',
+  depositAddress: 'KashAgentWa11et111111111111111111111111111',
+  usdcTokenAccount: 'KashAgentUsdcAccount1111111111111111111111',
+  registrationCountry: 'CA',
+};
+
+/** Default {@link AccountKey}: an active key that has not been used yet. */
+export const DEFAULT_ACCOUNT_KEY: AccountKey = {
+  id: '8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b',
+  name: 'agent',
+  prefix: 'kash_test_Ab12Cd',
+  scopes: ['markets:read', 'markets:quote', 'portfolio:read', 'trades:read', 'trades:write'],
+  createdAt: ISO_FIXED,
+  lastUsedAt: null,
+  expiresAt: null,
+  revokedAt: null,
+};
+
+/** Default {@link AccountSecurityEvent}: {@link DEFAULT_ACCOUNT_KEY} created through the API. */
+export const DEFAULT_ACCOUNT_SECURITY_EVENT: AccountSecurityEvent = {
+  id: '8c8c8c8c-8c8c-4c8c-8c8c-8c8c8c8c8c8c',
+  action: 'created',
+  occurredAt: ISO_FIXED,
+  keyId: DEFAULT_ACCOUNT_KEY.id,
+  keyPrefix: DEFAULT_ACCOUNT_KEY.prefix,
+  source: 'public_api',
+};
+
+/** Default {@link AccountSignup}: a sign-up whose account is still provisioning. */
+export const DEFAULT_ACCOUNT_SIGNUP: AccountSignup = {
+  signupId: '8d8d8d8d-8d8d-4d8d-8d8d-8d8d8d8d8d8d',
+  status: 'provisioning',
+};
+
+/** Default {@link IssuedAccountKey}: a key issued with the account secret, default scopes. */
+export const DEFAULT_ISSUED_ACCOUNT_KEY: IssuedAccountKey = {
+  id: DEFAULT_ACCOUNT_KEY.id,
+  key: 'kash_test_mockMockMockMockMockMockMockMockMock',
+  prefix: DEFAULT_ACCOUNT_KEY.prefix,
+  name: 'agent',
+  scopes: [
+    'markets:read',
+    'markets:quote',
+    'portfolio:read',
+    'trades:read',
+    'trades:write',
+    'webhooks:manage',
+  ],
+  tier: 'free',
+  createdAt: ISO_FIXED,
 };
 
 /** Default {@link TraceResource} — a 2-event timeline (intent + executed). */

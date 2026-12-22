@@ -7,12 +7,20 @@
 
 import { KashClient } from '@kashdao/sdk';
 
+import { savedId } from './saved-id.ts';
+
 const apiKey = process.env['KASH_API_KEY'];
 if (!apiKey) throw new Error('KASH_API_KEY not set');
 
 const kash = new KashClient({ apiKey });
 
+// One id per order, saved before it is sent: run this again and it is the
+// same order, placed once. Name each new order differently.
+const clientRequestId = savedId('basic-trade-1');
+console.log('order id:', clientRequestId);
+
 const trade = await kash.trades.create({
+  clientRequestId,
   marketId: '00000000-0000-0000-0000-000000000001', // your market id
   outcomeIndex: 0,
   amount: '100', // 100 USDC

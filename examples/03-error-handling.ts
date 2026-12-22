@@ -10,12 +10,15 @@ import {
   KashClient,
   KashConfigurationError,
   KashConflictError,
+  KashError,
   KashNotFoundError,
   KashRateLimitError,
   KashServerError,
   KashTimeoutError,
   KashValidationError,
 } from '@kashdao/sdk';
+
+import { savedId } from './saved-id.ts';
 
 let kash: KashClient;
 try {
@@ -30,13 +33,18 @@ try {
 
 try {
   await kash.trades.create({
+    clientRequestId: savedId('error-handling-1'), // one per order, saved before it is sent
     marketId: '00000000-0000-0000-0000-000000000001',
     outcomeIndex: 0,
     amount: '100',
     side: 'buy',
   });
 } catch (err) {
-  if (err instanceof KashRateLimitError) {
+  if (KashError.isKashError(err) && err.outcomeUnknown) {
+    // Check this first: the trade may have been placed, whatever class the
+    // last attempt's error has. Repeat the call with the same id, never a new one.
+    console.error(`Not known whether order ${err.clientRequestId} was placed:`, err.message);
+  } else if (err instanceof KashRateLimitError) {
     console.error(`Rate limited. Retry after ${err.retryAfterSeconds}s.`);
   } else if (err instanceof KashConflictError) {
     // IDEMPOTENCY_KEY_CONFLICT, MARKET_NOT_TRADEABLE, INSUFFICIENT_BALANCE …

@@ -50,12 +50,13 @@ import {
 import { parseProblemDetails } from './problem-details.js';
 import { conditionalCacheKey, sanitizeCustomHeaders } from './request-headers.js';
 import { validateUuid } from './request-options.js';
+import { isDefiniteRefusal, recordWriteOutcome } from './request-outcome.js';
 import {
   parseDeprecationHeaders,
   parseIdempotentReplayHeader,
   parseRateLimitHeaders,
 } from './response-headers.js';
-import { sleepWithAbort } from './sleep.js';
+import { retryAfterDelayMs, sleepWithAbort } from './sleep.js';
 import { USER_AGENT } from './version.js';
 import { joinIssuePath } from './zod-issues.js';
 
@@ -100,6 +101,12 @@ export type RequestOptions<T> = {
   readonly headers?: Record<string, string>;
   /** Return the status and replay flag with the body. See {@link KashHttpClient.request}. */
   readonly withResponse?: boolean;
+  /**
+   * What authenticates the request. `'api-key'` (the default) sends the
+   * client's `X-API-Key`; `'none'` never does, whatever the client holds, for
+   * the routes that take no key: agent sign-up and the account-secret routes.
+   */
+  readonly credentials?: 'api-key' | 'none';
 };
 
 /**
@@ -111,6 +118,18 @@ export type HttpResult<T> = {
   readonly status: number;
   /** `true` when the server sent `Idempotent-Replay: true`: the stored answer to an earlier request. */
   readonly idempotentReplay: boolean;
+};
+
+/** One attempt's parsed 2xx (or 304) answer, with what the hooks report about it. */
+type AttemptResult<T> = {
+  data: T;
+  status: number;
+  requestId: string | undefined;
+  rateLimit: RateLimitState | null;
+  apiVersion: string | undefined;
+  idempotentReplay: boolean;
+  deprecation: ReturnType<typeof parseDeprecationHeaders>;
+  notModified: boolean;
 };
 
 /**
@@ -131,6 +150,8 @@ export class KashHttpClient {
   readonly apiVersion: string;
   /** `null` when `conditionalRequests` is off. */
   private readonly conditionalCache: ConditionalCache | null;
+  /** The errors of attempts that certainly wrote nothing. See `request-outcome.ts`. */
+  private readonly wroteNothing = new WeakSet<KashError>();
 
   constructor(config: KashClientConfig) {
     // Strip trailing slashes once so we can join with `/<path>`.
@@ -216,7 +237,8 @@ export class KashHttpClient {
       // `SDK_API_VERSION` unless overridden.
       'X-Kash-Api-Version': this.apiVersion,
     };
-    if (this.apiKey) headers['X-API-Key'] = this.apiKey;
+    const sendsApiKey = opts.credentials !== 'none';
+    if (sendsApiKey && this.apiKey) headers['X-API-Key'] = this.apiKey;
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
     if (opts.account !== undefined) headers['Kash-Account'] = opts.account;
@@ -247,6 +269,19 @@ export class KashHttpClient {
 
     let attempt = 0;
     let lastErr: KashError | undefined;
+    // Set once an attempt of this write ended without a definite refusal, and
+    // never cleared: a later attempt's refusal does not settle an earlier one.
+    const isWrite = opts.method !== 'GET';
+    let outcomeUnknown = false;
+    const fail = (err: KashError): KashError => {
+      this.decorate(err, opts.method, opts.path, attempt);
+      return isWrite
+        ? recordWriteOutcome(err, {
+            idempotencyKey: opts.idempotencyKey,
+            unknown: outcomeUnknown,
+          })
+        : err;
+    };
     // Wall clock (not performance.now): the cutoff is about the server's claim
     // age, which began no earlier than this call's first send.
     const callStartedAt = Date.now();
@@ -258,14 +293,11 @@ export class KashHttpClient {
     // the consumer asked us to stop, so we never sleep or retry.
     while (attempt <= maxRetries) {
       if (opts.signal?.aborted) {
-        throw this.decorate(
+        throw fail(
           new KashAbortedError('Request aborted by caller.', {
             code: 'SDK_ABORTED',
             cause: opts.signal.reason,
-          }),
-          opts.method,
-          opts.path,
-          attempt
+          })
         );
       }
 
@@ -280,7 +312,8 @@ export class KashHttpClient {
           timeoutMs,
           opts.signal,
           conditionalKey,
-          remembered
+          remembered,
+          sendsApiKey
         );
         this.fireResponse(
           opts,
@@ -303,7 +336,8 @@ export class KashHttpClient {
         };
       } catch (err) {
         const wrapped = err instanceof KashError ? err : wrapUnknown(err);
-        const decorated = this.decorate(wrapped, opts.method, opts.path, attempt);
+        if (isWrite && !this.wroteNothing.has(wrapped)) outcomeUnknown = true;
+        const decorated = fail(wrapped);
         lastErr = decorated;
         const durationMs = nowMs() - startedAt;
         this.fireResponse(
@@ -359,12 +393,12 @@ export class KashHttpClient {
         // shared `sleepWithAbort` throws a bare `KashAbortedError`;
         // decorate it here so the abort error carries the same
         // `context: { method, path, attempt }` as the top-of-loop
-        // abort path at line 209-218.
+        // abort path.
         try {
           await sleepWithAbort(delay, opts.signal);
         } catch (sleepErr) {
           if (sleepErr instanceof KashAbortedError) {
-            const decoratedAbort = this.decorate(sleepErr, opts.method, opts.path, attempt);
+            const decoratedAbort = fail(sleepErr);
             this.fireError(opts, url, attempt, decoratedAbort, nowMs() - startedAt);
             throw decoratedAbort;
           }
@@ -486,17 +520,9 @@ export class KashHttpClient {
     timeoutMs: number,
     callerSignal: AbortSignal | undefined,
     conditionalKey: string | undefined,
-    remembered: ConditionalCacheEntry | undefined
-  ): Promise<{
-    data: T;
-    status: number;
-    requestId: string | undefined;
-    rateLimit: RateLimitState | null;
-    apiVersion: string | undefined;
-    idempotentReplay: boolean;
-    deprecation: ReturnType<typeof parseDeprecationHeaders>;
-    notModified: boolean;
-  }> {
+    remembered: ConditionalCacheEntry | undefined,
+    sendsApiKey: boolean
+  ): Promise<AttemptResult<T>> {
     const controller = new AbortController();
     const timeoutHandle = setTimeout(() => controller.abort(new TimeoutSentinel()), timeoutMs);
     // Compose the caller's signal with the timeout signal — the first
@@ -507,42 +533,63 @@ export class KashHttpClient {
     if (callerSignal) {
       if (callerSignal.aborted) {
         clearTimeout(timeoutHandle);
-        throw new KashAbortedError('Request aborted by caller before send.', {
+        const unsent = new KashAbortedError('Request aborted by caller before send.', {
           code: 'SDK_ABORTED',
           cause: callerSignal.reason,
         });
+        this.wroteNothing.add(unsent);
+        throw unsent;
       }
       callerSignal.addEventListener('abort', onCallerAbort);
     }
 
-    let response: Response;
+    // The timer and the caller's signal cover the body as well as the
+    // headers: an answer that starts and then stalls times out like one that
+    // never starts.
     try {
-      response = await this.fetchImpl(url, { ...init, signal: controller.signal });
-    } catch (err) {
-      if (controller.signal.aborted && controller.signal.reason instanceof TimeoutSentinel) {
-        throw new KashTimeoutError(`Request timed out after ${timeoutMs}ms.`, {
-          code: 'SDK_TIMEOUT',
-          cause: err,
-        });
-      }
-      // The fetch was aborted via the inner controller. If the caller
-      // signal is the trigger, surface that; otherwise treat as a
-      // generic transport failure.
-      if (callerSignal?.aborted) {
-        throw new KashAbortedError('Request aborted by caller mid-flight.', {
-          code: 'SDK_ABORTED',
-          cause: callerSignal.reason ?? err,
-        });
-      }
-      throw new KashNetworkError(err instanceof Error ? err.message : 'Network request failed.', {
-        code: 'SDK_NETWORK',
-        cause: err,
+      const response = await this.send(url, init, controller, timeoutMs, callerSignal);
+      return await this.readResponse<T>(response, schema, conditionalKey, remembered, {
+        sendsApiKey,
+        interrupted: (cause) => interruption(cause, controller, timeoutMs, callerSignal),
       });
     } finally {
       clearTimeout(timeoutHandle);
       if (callerSignal) callerSignal.removeEventListener('abort', onCallerAbort);
     }
+  }
 
+  private async send(
+    url: string,
+    init: RequestInit,
+    controller: AbortController,
+    timeoutMs: number,
+    callerSignal: AbortSignal | undefined
+  ): Promise<Response> {
+    try {
+      return await this.fetchImpl(url, { ...init, signal: controller.signal });
+    } catch (err) {
+      const interrupted = interruption(err, controller, timeoutMs, callerSignal);
+      if (interrupted) throw interrupted;
+      const failed = new KashNetworkError(
+        err instanceof Error ? err.message : 'Network request failed.',
+        { code: 'SDK_NETWORK', cause: err }
+      );
+      if (neverConnected(err)) this.wroteNothing.add(failed);
+      throw failed;
+    }
+  }
+
+  private async readResponse<T>(
+    response: Response,
+    schema: z.ZodType<T>,
+    conditionalKey: string | undefined,
+    remembered: ConditionalCacheEntry | undefined,
+    call: {
+      readonly sendsApiKey: boolean;
+      /** The timeout or caller abort that cut the body off, if one did. */
+      readonly interrupted: (cause: unknown) => KashError | undefined;
+    }
+  ): Promise<AttemptResult<T>> {
     // 304 is not `response.ok`, so it must be handled before the error path.
     if (response.status === 304) {
       return {
@@ -558,7 +605,7 @@ export class KashHttpClient {
     }
 
     if (!response.ok) {
-      throw await this.classifyResponse(response);
+      throw await this.classifyResponse(response, call.sendsApiKey);
     }
 
     const rateLimit = parseRateLimitHeaders(response);
@@ -602,6 +649,16 @@ export class KashHttpClient {
     try {
       json = await response.json();
     } catch (err) {
+      const interrupted = call.interrupted(err);
+      if (interrupted) throw interrupted;
+      // Anything but a syntax error is the connection failing part way
+      // through the body, which is retried like any other lost answer.
+      if (!(err instanceof SyntaxError)) {
+        throw new KashNetworkError('The connection closed before the whole answer arrived.', {
+          code: 'SDK_NETWORK',
+          cause: err,
+        });
+      }
       throw new KashValidationError('Response body is not valid JSON.', {
         code: 'SDK_PARSE',
         statusCode: response.status,
@@ -640,7 +697,7 @@ export class KashHttpClient {
     else this.conditionalCache?.delete(key);
   }
 
-  private async classifyResponse(response: Response): Promise<KashError> {
+  private async classifyResponse(response: Response, sendsApiKey: boolean): Promise<KashError> {
     const requestId = response.headers.get('x-request-id') ?? undefined;
     const retryAfter = response.headers.get('retry-after');
     const rateLimit = parseRateLimitHeaders(response);
@@ -663,17 +720,20 @@ export class KashHttpClient {
       }
     }
 
-    return classifyHttpError({
+    const err = classifyHttpError({
       status: response.status,
       problem,
       requestId,
       retryAfter,
-      hint: this.crossModeHint(response.status, problem.code),
+      // No key travelled, so a hint about the key's environment would be false.
+      hint: sendsApiKey ? this.crossModeHint(response.status, problem.code) : undefined,
       rateLimit,
       apiVersion,
       idempotentReplay,
       deprecation,
     });
+    if (isDefiniteRefusal(response.status, problem.code)) this.wroteNothing.add(err);
+    return err;
   }
 
   /**
@@ -721,6 +781,37 @@ class TimeoutSentinel extends Error {
     super('timeout');
     this.name = 'TimeoutSentinel';
   }
+}
+
+/** Node's codes for a host that did not resolve or refused the connection: nothing left the machine. */
+const NEVER_CONNECTED: ReadonlySet<unknown> = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED']);
+
+/** Whether `fetch` failed before it had a connection to send on. Other runtimes give no code. */
+function neverConnected(err: unknown): boolean {
+  const cause = err instanceof Error ? (err.cause as { code?: unknown } | undefined) : undefined;
+  return NEVER_CONNECTED.has(cause?.code);
+}
+
+/** The error of an attempt its timer or the caller cut off, or `undefined` when neither did. */
+function interruption(
+  cause: unknown,
+  controller: AbortController,
+  timeoutMs: number,
+  callerSignal: AbortSignal | undefined
+): KashError | undefined {
+  if (controller.signal.reason instanceof TimeoutSentinel) {
+    return new KashTimeoutError(`Request timed out after ${timeoutMs}ms.`, {
+      code: 'SDK_TIMEOUT',
+      cause,
+    });
+  }
+  if (callerSignal?.aborted) {
+    return new KashAbortedError('Request aborted by caller mid-flight.', {
+      code: 'SDK_ABORTED',
+      cause: callerSignal.reason ?? cause,
+    });
+  }
+  return undefined;
 }
 
 /**
@@ -780,19 +871,13 @@ function computeDelayMs(
   maxMs: number,
   retryAfterMaxMs: number
 ): number {
-  const retryAfterSeconds = retryAfterFromError(err);
-  if (retryAfterSeconds !== undefined) {
-    const requestedMs = retryAfterSeconds * 1000;
+  const requestedMs = retryAfterDelayMs(err);
+  if (requestedMs !== undefined) {
     if (requestedMs > retryAfterMaxMs) return RETRY_AFTER_EXCEEDS_CAP;
     return requestedMs;
   }
   const exp = Math.min(maxMs, baseMs * 2 ** attempt);
   return Math.floor(Math.random() * exp);
-}
-
-/** The parsed `Retry-After` (seconds) every `KashError` carries, when the response sent one. */
-function retryAfterFromError(err: KashError): number | undefined {
-  return err.retryAfterSeconds;
 }
 
 /**

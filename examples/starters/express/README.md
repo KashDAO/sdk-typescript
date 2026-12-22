@@ -10,7 +10,7 @@ own clients call.
 | Concern                 | Pattern                                                                                                              |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Authenticated reads     | `GET /markets`, `GET /markets/:id` — proxied with the server-side `KashClient`; the API key never leaves your origin |
-| Authenticated trade     | `POST /trades` — uses server-side `KashClient`; forwards `Idempotency-Key` from the caller                           |
+| Authenticated trade     | `POST /trades` — uses server-side `KashClient`; the caller sends one `clientRequestId` per order                     |
 | High-value confirmation | `isAwaitingConfirmation(trade)` returns `202` with the token                                                         |
 | Webhook receiver        | `POST /webhooks/kash` — `express.raw()` for signature verification on the original bytes                             |
 | Health probe            | `GET /health` — wraps `kash.healthCheck()`                                                                           |
@@ -35,6 +35,6 @@ curl http://localhost:3000/markets
 
 - [ ] Run behind your own reverse proxy / load balancer
 - [ ] Apply rate limiting per upstream caller (the SDK already retries 429s, but you don't want a runaway client to exhaust your quota)
-- [ ] Persist `Idempotency-Key` mappings in your own store if you re-issue them server-side
+- [ ] Store each order's `clientRequestId` before it is sent, and repeat the order only with that id
 - [ ] Forward W3C `traceparent` from upstream into the SDK via `headers: { traceparent: req.header('traceparent') }`
 - [ ] Move `KASH_API_KEY` and `KASH_WEBHOOK_SECRET` into your secret manager (AWS SM, GCP Secret Manager, Vault, Doppler) — never commit them

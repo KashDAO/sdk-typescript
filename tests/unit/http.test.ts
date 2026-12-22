@@ -6,6 +6,7 @@ import { KashHttpClient } from '../../src/internal/http.js';
 import {
   KashAbortedError,
   KashAuthenticationError,
+  KashAuthorizationError,
   KashConflictError,
   KashNetworkError,
   KashRateLimitError,
@@ -81,6 +82,36 @@ describe('KashHttpClient.request', () => {
     await client.request({ path: '/markets', method: 'GET', schema: responseSchema });
     const init = fetchSpy.mock.calls[0]![1] as RequestInit;
     expect((init.headers as Record<string, string>)['X-API-Key']).toBeUndefined();
+  });
+
+  it('credentials none sends no X-API-Key though the client holds one; the default still sends it (AS-56)', async () => {
+    const fetchSpy = vi.fn(async () => jsonResponse({ ok: true }));
+    const client = makeClient(fetchSpy as typeof fetch, {
+      headers: { 'x-api-key': 'kash_test_smuggledsmuggledsmuggledsmuggle' },
+    });
+    await client.request({
+      path: '/accounts',
+      method: 'POST',
+      schema: responseSchema,
+      body: {},
+      credentials: 'none',
+      headers: { 'X-API-Key': 'kash_test_smuggledsmuggledsmuggledsmuggle' },
+    });
+    await client.request({ path: '/ping', method: 'GET', schema: responseSchema });
+    await client.request({
+      path: '/ping',
+      method: 'GET',
+      schema: responseSchema,
+      credentials: 'api-key',
+    });
+    const sent = fetchSpy.mock.calls.map(
+      (call) => (call[1] as RequestInit).headers as Record<string, string>
+    );
+    const apiKeyHeaders = (headers: Record<string, string>): string[] =>
+      Object.keys(headers).filter((name) => name.toLowerCase() === 'x-api-key');
+    expect(apiKeyHeaders(sent[0]!)).toEqual([]);
+    expect(sent[1]!['X-API-Key']).toBe('kash_test_abcabcabcabcabcabcabcabcabcabcab');
+    expect(sent[2]!['X-API-Key']).toBe('kash_test_abcabcabcabcabcabcabcabcabcabcab');
   });
 
   it('sets X-Kash-Api-Version header from the SDK default', async () => {
@@ -459,6 +490,35 @@ describe('KashHttpClient.request', () => {
       .request({ path: '/x', method: 'GET', schema: responseSchema })
       .catch((e: unknown) => e);
     expect((err as KashValidationError).requestId).toBe('req-xyz');
+  });
+
+  it("the edge firewall's LOCATION_REFUSED (application/json, no requestId) is a KashAuthorizationError, never retried", async () => {
+    // The body the firewall serves, as @kashdao/constants LOCATION_REFUSED_PROBLEM
+    // states it: plain JSON rather than problem+json, and no requestId.
+    const fetchSpy = vi.fn(async () =>
+      jsonResponse(
+        {
+          type: 'https://docs.kash.bot/developer-docs/api-errors/LOCATION_REFUSED',
+          title: 'Not available from this location',
+          status: 403,
+          code: 'LOCATION_REFUSED',
+          detail: 'Kash is not available from your location.',
+        },
+        { status: 403 }
+      )
+    );
+    const client = makeClient(fetchSpy as typeof fetch, { maxRetries: 3 });
+    const err = await client
+      .request({ path: '/x', method: 'GET', schema: responseSchema })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(KashAuthorizationError);
+    expect((err as KashAuthorizationError).code).toBe('LOCATION_REFUSED');
+    expect((err as KashAuthorizationError).message).toBe(
+      'Kash is not available from your location.'
+    );
+    expect((err as KashAuthorizationError).requestId).toBeUndefined();
+    expect((err as KashAuthorizationError).isRetryable).toBe(false);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it('caller-driven abort BEFORE send → KashAbortedError, no retry', async () => {

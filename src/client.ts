@@ -23,7 +23,10 @@
 import { z } from 'zod';
 
 import { AccountClient } from './clients/account.js';
+import { AccountsClient } from './clients/accounts.js';
+import { ApiKeysClient } from './clients/api-keys.js';
 import { BalanceClient } from './clients/balance.js';
+import { DepositsClient } from './clients/deposits.js';
 import { MarketConversationsClient } from './clients/market-conversations.js';
 import { MarketRequestsClient } from './clients/market-requests.js';
 import { MarketsClient } from './clients/markets.js';
@@ -34,16 +37,24 @@ import { RedemptionsClient } from './clients/redemptions.js';
 import { TracesClient } from './clients/traces.js';
 import { TradesClient } from './clients/trades.js';
 import { WebhooksClient } from './clients/webhooks.js';
+import { WithdrawalsClient } from './clients/withdrawals.js';
 import { KashConfigurationError } from './errors.js';
 import {
   inferBaseUrlFromApiKey,
   kashClientConfigSchema,
+  type BaseUrlSource,
   type KashClientConfig,
   type KashClientConfigInput,
 } from './internal/config.js';
 import { KashHttpClient } from './internal/http.js';
 import { pathSegment } from './internal/zod-issues.js';
 import { openEnum } from './schemas/_open-enum.js';
+
+/**
+ * The `baseUrl` source a config built by {@link KashClient.withConfig} keeps.
+ * Keyed by that config object, so it is invisible to every other caller.
+ */
+const INHERITED_BASE_URL_SOURCE = new WeakMap<KashClientConfigInput, BaseUrlSource>();
 
 const healthCheckResponseSchema = z.object({
   // Open: a new status must not turn a healthy answer into `ok: false`.
@@ -74,8 +85,22 @@ export class KashClient {
   readonly portfolio: PortfolioClient;
   readonly webhooks: WebhooksClient;
   readonly account: AccountClient;
+  /** What a key may do to itself: `revokeSelf()`. */
+  readonly apiKeys: ApiKeysClient;
+  /**
+   * Agent accounts, with no API key: sign up, then issue, recover and revoke
+   * the account's keys with its account secret.
+   */
+  readonly accounts: AccountsClient;
   /** The acting account's USDC: `GET /v1/balance`. */
   readonly balance: BalanceClient;
+  /**
+   * User keys: the account's withdrawals. Quote and request one with
+   * `withdrawals:write`; list, read and wait for them with `portfolio:read`.
+   */
+  readonly withdrawals: WithdrawalsClient;
+  /** User keys: the account's direct USDC deposits on Solana, detected when it asks. */
+  readonly deposits: DepositsClient;
   /** Partner keys only: the accounts you hold for your users, and their withdrawals. */
   readonly partnerAccounts: PartnerAccountsClient;
   /**
@@ -98,31 +123,46 @@ export class KashClient {
    */
   readonly config: Readonly<KashClientConfig>;
 
-  /** Stored input (post-validation) — used by {@link withConfig}. */
-  private readonly inputConfig: KashClientConfig;
-  private readonly http: KashHttpClient;
+  /**
+   * How this client reaches the API: its transport, and how `baseUrl` was
+   * chosen, which {@link withConfig} carries over unless it sets `baseUrl`.
+   */
+  private readonly connection: {
+    readonly http: KashHttpClient;
+    readonly baseUrlSource: BaseUrlSource;
+  };
 
   constructor(config: KashClientConfigInput = {}) {
-    const merged = applyEnvDefaults(config);
+    const { merged, baseUrlSource } = applyEnvDefaults(config);
     const parsed = kashClientConfigSchema.safeParse(merged);
     if (!parsed.success) {
       throw configurationErrorFromZod(parsed.error);
     }
-    this.inputConfig = parsed.data;
     this.config = Object.freeze({ ...parsed.data });
-    this.http = new KashHttpClient(parsed.data);
-    this.markets = new MarketsClient(this.http);
-    this.trades = new TradesClient(this.http);
-    this.redemptions = new RedemptionsClient(this.http);
-    this.traces = new TracesClient(this.http);
-    this.quotes = new QuotesClient(this.http);
-    this.portfolio = new PortfolioClient(this.http);
-    this.webhooks = new WebhooksClient(this.http);
-    this.account = new AccountClient(this.http);
-    this.balance = new BalanceClient(this.http);
-    this.partnerAccounts = new PartnerAccountsClient(this.http);
-    this.marketConversations = new MarketConversationsClient(this.http);
-    this.marketRequests = new MarketRequestsClient(this.http);
+    const http = new KashHttpClient(parsed.data);
+    this.connection = {
+      http,
+      baseUrlSource: INHERITED_BASE_URL_SOURCE.get(config) ?? baseUrlSource,
+    };
+    this.markets = new MarketsClient(http);
+    this.trades = new TradesClient(http);
+    this.redemptions = new RedemptionsClient(http);
+    this.traces = new TracesClient(http);
+    this.quotes = new QuotesClient(http);
+    this.portfolio = new PortfolioClient(http);
+    this.webhooks = new WebhooksClient(http);
+    this.account = new AccountClient(http);
+    this.apiKeys = new ApiKeysClient(http);
+    this.accounts = new AccountsClient(http, {
+      hasApiKey: parsed.data.apiKey !== undefined,
+      baseUrlSource: this.connection.baseUrlSource,
+    });
+    this.balance = new BalanceClient(http);
+    this.withdrawals = new WithdrawalsClient(http);
+    this.deposits = new DepositsClient(http, this.balance);
+    this.partnerAccounts = new PartnerAccountsClient(http);
+    this.marketConversations = new MarketConversationsClient(http);
+    this.marketRequests = new MarketRequestsClient(http);
   }
 
   /**
@@ -141,7 +181,14 @@ export class KashClient {
    * {@link KashConfigurationError}.
    */
   withConfig(overrides: Partial<KashClientConfigInput>): KashClient {
-    return new KashClient({ ...this.inputConfig, ...overrides });
+    const next: KashClientConfigInput = { ...this.config, ...overrides };
+    // The copied config always holds a baseUrl, which would read as
+    // explicit: keep the original's source unless the override sets one.
+    INHERITED_BASE_URL_SOURCE.set(
+      next,
+      overrides.baseUrl === undefined ? this.connection.baseUrlSource : 'explicit'
+    );
+    return new KashClient(next);
   }
 
   /**
@@ -166,7 +213,7 @@ export class KashClient {
   ): Promise<HealthCheckResult> {
     const startedAt = Date.now();
     try {
-      const result = await this.http.request({
+      const result = await this.connection.http.request({
         path: '/health',
         method: 'GET',
         schema: healthCheckResponseSchema,
@@ -238,7 +285,10 @@ function pathToString(path: ReadonlyArray<string | number>): string {
  * through this function unchanged — `getEnv` returns undefined and
  * the caller's explicit values stay authoritative.
  */
-function applyEnvDefaults(input: KashClientConfigInput): KashClientConfigInput {
+function applyEnvDefaults(input: KashClientConfigInput): {
+  readonly merged: KashClientConfigInput;
+  readonly baseUrlSource: BaseUrlSource;
+} {
   const out: Record<string, unknown> = { ...input };
   if (out['apiKey'] === undefined) {
     const fromEnv = getEnv('KASH_API_KEY');
@@ -253,17 +303,23 @@ function applyEnvDefaults(input: KashClientConfigInput): KashClientConfigInput {
   // The auto-route in step 3 is the DX win: a consumer with
   // `KASH_API_KEY=kash_test_…` set hits staging without remembering
   // to also set `KASH_BASE_URL`. Explicit config (step 1) and
-  // explicit env (step 2) always win.
+  // explicit env (step 2) always win. Which step chose it is returned:
+  // sign-up refuses the production default when there is no key.
+  let baseUrlSource: BaseUrlSource = 'explicit';
   if (out['baseUrl'] === undefined) {
     const fromEnv = getEnv('KASH_BASE_URL');
+    const inferred = inferBaseUrlFromApiKey(out['apiKey'] as string | undefined);
     if (fromEnv) {
       out['baseUrl'] = fromEnv;
+      baseUrlSource = 'env';
+    } else if (inferred) {
+      out['baseUrl'] = inferred;
+      baseUrlSource = 'inferred';
     } else {
-      const inferred = inferBaseUrlFromApiKey(out['apiKey'] as string | undefined);
-      if (inferred) out['baseUrl'] = inferred;
+      baseUrlSource = 'default';
     }
   }
-  return out as KashClientConfigInput;
+  return { merged: out as KashClientConfigInput, baseUrlSource };
 }
 
 function getEnv(name: string): string | undefined {

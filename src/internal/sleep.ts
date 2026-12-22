@@ -8,7 +8,16 @@
  * the cancellation interrupted the SDK.
  */
 
-import { KashAbortedError } from '../errors.js';
+import { KashAbortedError, type KashError } from '../errors.js';
+
+/** The shortest pause a `Retry-After` can ask for: `0` must not repeat without a pause. */
+const MIN_RETRY_AFTER_MS = 1_000;
+
+/** The pause an answer's `Retry-After` asks for, at least a second; `undefined` without one. */
+export function retryAfterDelayMs(err: KashError): number | undefined {
+  if (err.retryAfterSeconds === undefined) return undefined;
+  return Math.max(MIN_RETRY_AFTER_MS, err.retryAfterSeconds * 1000);
+}
 
 export async function sleepWithAbort(ms: number, signal: AbortSignal | undefined): Promise<void> {
   if (ms <= 0) {

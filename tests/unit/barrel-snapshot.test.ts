@@ -25,6 +25,8 @@
 
 import { describe, expect, it } from 'vitest';
 
+import * as SdkAccounts from '../../src/accounts.js';
+import * as SdkMoney from '../../src/money.js';
 import * as SdkClaimable from '../../src/claimable.js';
 import * as Sdk from '../../src/index.js';
 import * as SdkMarketConversations from '../../src/market-conversations.js';
@@ -439,5 +441,132 @@ describe('market-requests subpath surface', () => {
     expect([...EXPECTED_MARKET_REQUESTS_VALUE_EXPORTS]).toEqual(
       [...EXPECTED_MARKET_REQUESTS_VALUE_EXPORTS].sort()
     );
+  });
+});
+
+/**
+ * `@kashdao/sdk/accounts`: the account secret helpers, the key scopes and the
+ * schemas of agent accounts and the self-service account surface
+ * (`AccountsClient`, `ApiKeysClient` and the results are types only). Served
+ * here, not from `@kashdao/sdk/schemas` or the root, whose surfaces may not
+ * grow.
+ */
+const EXPECTED_ACCOUNTS_VALUE_EXPORTS = [
+  'ACCOUNT_KEY_SCOPES',
+  'ACCOUNT_SECRET_PATTERN',
+  'AGENT_DEFAULT_KEY_SCOPES',
+  'AccountKeySchema',
+  'AccountOperatedBySchema',
+  'AccountResourceSchema',
+  'AccountSecretRotationSchema',
+  'AccountSecurityEventActionSchema',
+  'AccountSecurityEventSchema',
+  'AccountSignupSchema',
+  'AccountSignupStatusSchema',
+  'CreateAccountResponseSchema',
+  'GetAccountResponseSchema',
+  'IssueAccountKeyResponseSchema',
+  'IssuedAccountKeySchema',
+  'ListAccountKeysResponseSchema',
+  'ListAccountSecurityEventsResponseSchema',
+  'RecoverAccountKeyResponseSchema',
+  'RecoveredAccountKeySchema',
+  'ReplayedAccountKeyResponseSchema',
+  'ReplayedAccountKeySchema',
+  'ReplayedAccountKeyStatusSchema',
+  'RotateAccountSecretResponseSchema',
+  'generateAccountSecret',
+];
+
+/** The values of the entry that are not schemas, with what each one is. */
+const ACCOUNTS_NON_SCHEMA_VALUES: Readonly<Record<string, (value: unknown) => boolean>> = {
+  ACCOUNT_KEY_SCOPES: (value) => Array.isArray(value) && Object.isFrozen(value),
+  ACCOUNT_SECRET_PATTERN: (value) => value instanceof RegExp,
+  AGENT_DEFAULT_KEY_SCOPES: (value) => Array.isArray(value) && Object.isFrozen(value),
+  generateAccountSecret: (value) => typeof value === 'function',
+};
+
+describe('accounts subpath surface', () => {
+  it('exports exactly the expected set of value names: helpers, scopes and schemas', () => {
+    expect(Object.keys(SdkAccounts).sort()).toEqual([...EXPECTED_ACCOUNTS_VALUE_EXPORTS].sort());
+    for (const [name, value] of Object.entries(SdkAccounts)) {
+      const isExpectedShape = ACCOUNTS_NON_SCHEMA_VALUES[name];
+      if (isExpectedShape !== undefined) {
+        expect(isExpectedShape(value), name).toBe(true);
+        continue;
+      }
+      expect(typeof (value as { safeParse?: unknown }).safeParse, name).toBe('function');
+    }
+  });
+
+  it('none of them is also served from the root or the schemas entry', () => {
+    const elsewhere = new Set([...Object.keys(Sdk), ...Object.keys(SdkSchemas)]);
+    expect(EXPECTED_ACCOUNTS_VALUE_EXPORTS.filter((name) => elsewhere.has(name))).toEqual([]);
+  });
+
+  it('the snapshot list is alphabetised', () => {
+    expect([...EXPECTED_ACCOUNTS_VALUE_EXPORTS]).toEqual(
+      [...EXPECTED_ACCOUNTS_VALUE_EXPORTS].sort()
+    );
+  });
+});
+
+/**
+ * `@kashdao/sdk/money`: the schemas of a user key's withdrawals and deposits,
+ * and three constants (`WithdrawalsClient`, `DepositsClient` and the results
+ * are types only). Served here, not from `@kashdao/sdk/schemas` or the
+ * root, whose surfaces may not grow.
+ */
+const EXPECTED_MONEY_VALUE_EXPORTS = [
+  'CreateWithdrawalBodySchema',
+  'CreateWithdrawalResponseSchema',
+  'DEPOSITS_PAGE_MAX',
+  'DEPOSIT_READ_WINDOW_MS',
+  'DepositResourceSchema',
+  'DepositsMetaSchema',
+  'FINAL_WITHDRAWAL_STATUSES',
+  'GetDepositResponseSchema',
+  'GetWithdrawalResponseSchema',
+  'ListDepositsResponseSchema',
+  'ListWithdrawalsResponseSchema',
+  'WithdrawalDestinationSchema',
+  'WithdrawalQuoteParamsSchema',
+  'WithdrawalQuoteResponseSchema',
+  'WithdrawalQuoteSchema',
+  'WithdrawalResourceSchema',
+  'WithdrawalRouteSchema',
+  'WithdrawalStatusSchema',
+];
+
+const MONEY_NON_SCHEMA_VALUES: Readonly<Record<string, (value: unknown) => boolean>> = {
+  DEPOSIT_READ_WINDOW_MS: (value) => value === 30_000,
+  DEPOSITS_PAGE_MAX: (value) => value === 50,
+  FINAL_WITHDRAWAL_STATUSES: (value) => value instanceof Set && value.size === 3,
+};
+
+describe('money subpath surface', () => {
+  it('exports exactly the expected set of value names: three constants and schemas', () => {
+    expect(Object.keys(SdkMoney).sort()).toEqual([...EXPECTED_MONEY_VALUE_EXPORTS].sort());
+    for (const [name, value] of Object.entries(SdkMoney)) {
+      const isExpectedShape = MONEY_NON_SCHEMA_VALUES[name];
+      if (isExpectedShape !== undefined) {
+        expect(isExpectedShape(value), name).toBe(true);
+        continue;
+      }
+      expect(typeof (value as { safeParse?: unknown }).safeParse, name).toBe('function');
+    }
+  });
+
+  it('none of them is also served from the root, the schemas or the accounts entry', () => {
+    const elsewhere = new Set([
+      ...Object.keys(Sdk),
+      ...Object.keys(SdkSchemas),
+      ...Object.keys(SdkAccounts),
+    ]);
+    expect(EXPECTED_MONEY_VALUE_EXPORTS.filter((name) => elsewhere.has(name))).toEqual([]);
+  });
+
+  it('the snapshot list is alphabetised', () => {
+    expect([...EXPECTED_MONEY_VALUE_EXPORTS]).toEqual([...EXPECTED_MONEY_VALUE_EXPORTS].sort());
   });
 });

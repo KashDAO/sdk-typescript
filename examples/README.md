@@ -1,7 +1,9 @@
 # `@kashdao/sdk` examples
 
-Runnable examples covering the most common SDK use cases. Each example is a
-single self-contained file you can drop into your own project.
+Runnable examples covering the most common SDK use cases. Each is a single
+file you can drop into your own project; those that trade also use
+[`saved-id.ts`](./saved-id.ts), which keeps one id per order so that running
+the example again repeats the order instead of placing another.
 
 | Example                                                    | What it shows                                               |
 | ---------------------------------------------------------- | ----------------------------------------------------------- |

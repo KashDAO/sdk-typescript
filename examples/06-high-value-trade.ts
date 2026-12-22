@@ -6,9 +6,12 @@
 
 import { KashClient } from '@kashdao/sdk';
 
+import { savedId } from './saved-id.ts';
+
 const kash = new KashClient({ apiKey: process.env['KASH_API_KEY']! });
 
 const trade = await kash.trades.create({
+  clientRequestId: savedId('high-value-trade-1'), // one per order, saved before it is sent
   marketId: '00000000-0000-0000-0000-000000000001',
   outcomeIndex: 0,
   amount: '50000', // 50,000 USDC — high-value

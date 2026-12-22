@@ -16,11 +16,16 @@
  */
 
 import { KashConflictError, KashError, KashValidationError } from '../errors.js';
-import { autoIdempotencyKey } from '../internal/idempotency-key.js';
+import {
+  autoIdempotencyKey,
+  clientRequestIdFor,
+  validateIdempotencyKey,
+} from '../internal/idempotency-key.js';
 import { buildPage, type Page } from '../internal/pagination.js';
 import { pollTiming, pollUntil } from '../internal/polling.js';
 import { parseRequestBody } from '../internal/request-body.js';
 import { accountOverrides, type AccountRequestOverrides } from '../internal/request-options.js';
+import { recordWriteOutcome } from '../internal/request-outcome.js';
 import { SDK_EXACT_SHARE_SELL_API_VERSION } from '../internal/version.js';
 import {
   ConfirmTradeResponseSchema,
@@ -43,9 +48,19 @@ import type { Pagination } from '../schemas/envelope.js';
  */
 export type CreateTradeOptions = AccountRequestOverrides & {
   /**
-   * Forwarded as the `Idempotency-Key` HTTP header. When omitted, the SDK
-   * generates one for this call.
+   * Sent as `Idempotency-Key`, and as the trade's `clientRequestId` when the
+   * body gives none. Repeating the call with the same key and body returns
+   * the trade it already placed, at any age. When omitted, the SDK generates
+   * one for this call; it is on any error the call throws
+   * (`err.idempotencyKey`). Use one key for each trade you intend: a key
+   * already used for one trade never places another.
    */
+  readonly idempotencyKey?: string;
+};
+
+/** Options for {@link TradesClient.confirm}. */
+export type ConfirmTradeOptions = AccountRequestOverrides & {
+  /** Sent as `Idempotency-Key`. Auto-generated when omitted. */
   readonly idempotencyKey?: string;
 };
 
@@ -122,17 +137,23 @@ export class TradesClient {
    * `confirmation.token` (returned ONCE); when it's a duplicate
    * idempotent request, `idempotent: true`.
    *
-   * When `body.clientRequestId` is omitted the SDK sends one it generates,
-   * once per call and the same on every retry, so the API deduplicates the
-   * call's retries in the database (see the README, "Trades are
-   * deduplicated in the database"). The result's `clientRequestId` carries
-   * the id that was sent.
+   * When `body.clientRequestId` is omitted the SDK sends the call's
+   * `Idempotency-Key` as the id (its SHA-256 when it is longer than an id may
+   * be), so the API deduplicates every repeat with that key in the database,
+   * from this process or another (see the README, "Trades are deduplicated
+   * in the database"). The result's `clientRequestId` carries the id sent.
+   *
+   * When a call fails with `err.outcomeUnknown`, the trade may have been
+   * placed. Repeat the call with the same body and `err.idempotencyKey`,
+   * never with a new key.
    *
    * @example
    * ```ts
+   * const idempotencyKey = crypto.randomUUID();
+   * await store(idempotencyKey); // before sending: a lost answer needs it
    * const trade = await kash.trades.create({
    *   marketId, outcomeIndex: 0, amount: '100', side: 'buy',
-   * }, { idempotencyKey: crypto.randomUUID() });
+   * }, { idempotencyKey });
    *
    * if (trade.confirmation) {
    *   await kash.trades.confirm(trade.id, { token: trade.confirmation.token });
@@ -150,7 +171,7 @@ export class TradesClient {
       );
     }
     const { idempotencyKey: callerKey, ...rest } = opts;
-    // One clientRequestId and one Idempotency-Key per call, resolved here,
+    // One Idempotency-Key and one clientRequestId per call, resolved here,
     // before the transport's retry loop, so every attempt of this call sends
     // the same pair and distinct calls never share one. The caller's values
     // always win.
@@ -164,12 +185,21 @@ export class TradesClient {
     // account the trade acts for, so a repeat of this call returns the
     // trade it already recorded (200, `idempotent: true`) at any age.
     //
+    // The id is derived from the key, not generated beside it: a repeat of
+    // the call in another process knows only the key, and a different id
+    // would make it another body (409 while the key's record stands, a
+    // second trade once it does not).
+    //
     // No randomness source: both stay unset, and the transport sends this
     // unkeyed POST once, without retries (`autoIdempotencyKey`).
-    const generatedId = body.clientRequestId === undefined ? autoIdempotencyKey() : undefined;
-    const sent: CreateTradeBody =
-      generatedId === undefined ? body : { ...body, clientRequestId: generatedId };
+    if (callerKey !== undefined) validateIdempotencyKey(callerKey);
     const idempotencyKey = callerKey ?? autoIdempotencyKey();
+    const derivedId =
+      body.clientRequestId === undefined && idempotencyKey !== undefined
+        ? await clientRequestIdFor(idempotencyKey)
+        : undefined;
+    const sent: CreateTradeBody =
+      derivedId === undefined ? body : { ...body, clientRequestId: derivedId };
     const send = () =>
       this.http.request({
         path: '/trades',
@@ -181,8 +211,16 @@ export class TradesClient {
       });
     const usedId = sent.clientRequestId;
     let response: Awaited<ReturnType<typeof send>>;
+    // Set once the API has said a trade exists under this call's id: whatever
+    // fails after that, the trade may be there.
+    let recorded = false;
     try {
-      response = await this.sendResolvingRace(send, generatedId !== undefined);
+      // Only an id made from a generated key is known to exist in this call alone.
+      const ownId = derivedId !== undefined && callerKey === undefined;
+      response = await this.sendResolvingRace(send, ownId, () => {
+        recorded = true;
+      });
+      recorded = true;
       // A held high-value trade answered without its token: the API's replay
       // of a 202 under the same Idempotency-Key, which never stores the token
       // (this call's retry after its first 202 was lost). Ask once more under
@@ -203,9 +241,13 @@ export class TradesClient {
         });
       }
     } catch (err) {
-      // Every error carries the id this call sent, so the caller can repeat
-      // the call with it (the generated one is otherwise unknowable).
-      if (KashError.isKashError(err)) err.clientRequestId = usedId;
+      // Every error carries the pair this call sent, so the caller can repeat
+      // the call with it (a generated one is otherwise unknowable). The key
+      // is the call's own, never the fresh one of the token request.
+      if (KashError.isKashError(err)) {
+        err.clientRequestId = usedId;
+        recordWriteOutcome(err, { idempotencyKey, unknown: recorded });
+      }
       throw err;
     }
     // Flatten the envelope. `idempotent` always rides on `_meta`;
@@ -227,7 +269,11 @@ export class TradesClient {
    * this way when its key claim failed open). The repeat returns that trade
    * through the server's replay.
    */
-  private async sendResolvingRace<T>(send: () => Promise<T>, generated: boolean): Promise<T> {
+  private async sendResolvingRace<T>(
+    send: () => Promise<T>,
+    generated: boolean,
+    onRecorded: () => void
+  ): Promise<T> {
     try {
       return await send();
     } catch (err) {
@@ -238,6 +284,7 @@ export class TradesClient {
       ) {
         throw err;
       }
+      onRecorded();
       return await send();
     }
   }
@@ -249,14 +296,16 @@ export class TradesClient {
   async confirm(
     id: string,
     body: { token: string },
-    opts: AccountRequestOverrides = {}
+    opts: ConfirmTradeOptions = {}
   ): Promise<TradeResource> {
+    const { idempotencyKey, ...rest } = opts;
     const result = await this.http.request({
       path: `/trades/${encodeURIComponent(id)}/confirm`,
       method: 'POST',
       schema: ConfirmTradeResponseSchema,
       body,
-      ...accountOverrides(opts),
+      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+      ...accountOverrides(rest),
     });
     return result.trade;
   }

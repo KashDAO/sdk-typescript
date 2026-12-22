@@ -33,6 +33,14 @@ export const BalanceResourceSchema = z.object({
   availableAtomic: UsdcAtomicSchema,
   /** When the on-chain balance was read. */
   observedAt: z.iso.datetime({ offset: true }),
+  /**
+   * When Kash last read the account's Solana history for direct deposits,
+   * which this read asks for: a deposit appears in `deposits.list()` once it
+   * is finalised and the account has asked, normally within about 45 seconds
+   * of the transfer. `null` before the first read. Absent for a partner key,
+   * and while deposit reads are unavailable.
+   */
+  depositsCheckedAt: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 
 export type BalanceResource = z.infer<typeof BalanceResourceSchema>;

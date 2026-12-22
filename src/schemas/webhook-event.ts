@@ -289,8 +289,76 @@ const partnerWithdrawalCommonSchema = partnerAccountRefSchema.extend({
   destination: PartnerDestinationSchema,
 });
 
+// -----------------------------------------------------------------
+// Withdrawal webhooks reach a partner key for its partner accounts, and a
+// user key for every withdrawal of its own user, whichever channel asked:
+// the Kash app (`channel: 'app'`) or one of the user's API keys
+// (`channel: 'user_api'`, `apiKeyPrefix` naming the key). The user shape
+// names no partner account. Narrow on `accountId`:
+// `if (data.accountId !== undefined)` gives the partner shape.
+// -----------------------------------------------------------------
+
+/**
+ * Where a user's withdrawal was sent. `address` is an opaque chain address:
+ * base58 on Solana, `0x` hex on every other network.
+ */
+const userWithdrawalDestinationSchema = z.object({
+  network: PartnerDestinationNetworkSchema,
+  address: z.string().min(1),
+});
+
+/**
+ * The fields a user's withdrawal carries in its webhook and in its resource
+ * (`GET /v1/withdrawals/{withdrawalId}`): the partner fields without the
+ * partner account, which it never has, and with the channel that asked.
+ */
+export const userWithdrawalFields = {
+  withdrawalId: z.guid(),
+  /** The amount requested: what leaves the balance (the network fee, and a bridge's cost, come out of it). */
+  amountAtomic: atomicAmountSchema,
+  /** What the destination was measured to receive; `null` until a receipt proves it. */
+  deliveredAmountAtomic: atomicAmountSchema.nullable(),
+  /** Through a bridge, the least its quote guarantees to deliver; `null` otherwise. */
+  minimumDeliveredAtomic: atomicAmountSchema.nullable(),
+  destination: userWithdrawalDestinationSchema,
+  accountId: z.undefined().optional(),
+  externalId: z.undefined().optional(),
+};
+
+/** A withdrawal asked for in the Kash app: no key asked, so no key prefix. */
+export const appChannelFields = {
+  channel: z.literal('app'),
+  apiKeyPrefix: z.null(),
+};
+
+/**
+ * A withdrawal one of the user's API keys asked for: that key's prefix, or
+ * `null` when the key no longer exists, so its prefix cannot be read.
+ */
+export const userApiChannelFields = {
+  channel: z.literal('user_api'),
+  apiKeyPrefix: z.string().min(1).nullable(),
+};
+
+/** One withdrawal webhook body in its three shapes: a partner key's, and a user key's per channel. */
+function withdrawalPayload<T extends z.ZodRawShape>(
+  body: T
+): z.ZodUnion<
+  [
+    z.ZodObject<typeof partnerWithdrawalCommonSchema.shape & T>,
+    z.ZodObject<typeof userWithdrawalFields & typeof appChannelFields & T>,
+    z.ZodObject<typeof userWithdrawalFields & typeof userApiChannelFields & T>,
+  ]
+> {
+  return z.union([
+    partnerWithdrawalCommonSchema.extend(body),
+    z.object({ ...userWithdrawalFields, ...appChannelFields, ...body }),
+    z.object({ ...userWithdrawalFields, ...userApiChannelFields, ...body }),
+  ]);
+}
+
 /** `withdrawal.submitted`: Kash accepted the withdrawal and queued it for sending. */
-export const WithdrawalSubmittedPayloadSchema = partnerWithdrawalCommonSchema.extend({
+export const WithdrawalSubmittedPayloadSchema = withdrawalPayload({
   status: z.literal('pending'),
   submittedAt: partnerTimestampSchema,
 });
@@ -298,13 +366,13 @@ export const WithdrawalSubmittedPayloadSchema = partnerWithdrawalCommonSchema.ex
 export type WithdrawalSubmittedPayload = z.infer<typeof WithdrawalSubmittedPayloadSchema>;
 
 /** `withdrawal.completed`: the USDC reached the destination. */
-export const WithdrawalCompletedPayloadSchema = partnerWithdrawalCommonSchema.extend({
+export const WithdrawalCompletedPayloadSchema = withdrawalPayload({
   status: z.literal('completed'),
   /** The Solana transaction that sent the USDC, or `null` if not recorded. */
   transactionHash: chainTxIdSchema.nullable(),
   /**
-   * The transaction that delivered it: on Arc for an Arc withdrawal,
-   * otherwise the same Solana transaction.
+   * The transaction that delivered it: on the destination network for a
+   * bridged withdrawal, otherwise the same Solana transaction.
    */
   destinationTransactionHash: chainTxIdSchema,
   completedAt: partnerTimestampSchema,
@@ -341,7 +409,7 @@ export type WithdrawalFailedStatus = z.infer<typeof WithdrawalFailedStatusSchema
  * `failed` when Kash did not send it and `cancelled` when the bridge to the
  * destination network failed.
  */
-export const WithdrawalFailedPayloadSchema = partnerWithdrawalCommonSchema.extend({
+export const WithdrawalFailedPayloadSchema = withdrawalPayload({
   status: WithdrawalFailedStatusSchema,
   errorCode: WithdrawalFailureCodeSchema,
   errorMessage: z.string().min(1),
@@ -349,6 +417,32 @@ export const WithdrawalFailedPayloadSchema = partnerWithdrawalCommonSchema.exten
 });
 
 export type WithdrawalFailedPayload = z.infer<typeof WithdrawalFailedPayloadSchema>;
+
+// -----------------------------------------------------------------
+// `security.event`: user keys only.
+// -----------------------------------------------------------------
+
+/**
+ * `security.event`: a key of the account was issued (`created`) or the
+ * account recovered (`recovered`) with the account secret, `keyPrefix` that
+ * key's prefix; or the account secret was rotated
+ * (`account_secret_rotated`, `keyPrefix` null: no key changed). Delivered to
+ * the account's own user keys. An action you did not take means the account
+ * secret has leaked: recover the account and rotate the secret. The full
+ * history is `kash.account.securityEvents()`.
+ */
+export const SecurityEventPayloadSchema = z.object({
+  /** Open: an action added on the server parses as its string. */
+  action: openEnum(['created', 'recovered', 'account_secret_rotated']),
+  /** The prefix of the key issued or recovered; `null` when no key changed (a secret rotation). */
+  keyPrefix: z.string().min(1).nullable(),
+  occurredAt: partnerTimestampSchema,
+});
+
+export type SecurityEventPayload = z.infer<typeof SecurityEventPayloadSchema>;
+
+/** The `action` of a `security.event`. */
+export type SecurityEventAction = SecurityEventPayload['action'];
 
 // -----------------------------------------------------------------
 // `payout.completed` and `position.claimable`: like the trade events, any key
@@ -482,6 +576,7 @@ export const WebhookEventSchema = z.discriminatedUnion('type', [
   envelope('withdrawal.failed', WithdrawalFailedPayloadSchema),
   envelope('payout.completed', PayoutCompletedPayloadSchema),
   envelope('position.claimable', PositionClaimablePayloadSchema),
+  envelope('security.event', SecurityEventPayloadSchema),
 ]);
 
 /**

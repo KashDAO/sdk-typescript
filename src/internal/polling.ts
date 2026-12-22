@@ -19,6 +19,11 @@ import { sleepWithAbort } from './sleep.js';
  */
 export type PollOptions<T> = {
   readonly timing: PollTiming;
+  /**
+   * Lengthen the pause after each poll: multiplied by `factor` (above 1),
+   * from `timing.pollIntervalMs` up to `maxIntervalMs`. Absent: a fixed pause.
+   */
+  readonly backoff?: { readonly factor: number; readonly maxIntervalMs: number };
   readonly onStatus?: (value: T) => void;
   readonly signal?: AbortSignal;
 };
@@ -105,7 +110,8 @@ export async function pollUntil<T>(
   isDone: (value: T) => boolean,
   opts: PollOptions<T>
 ): Promise<T> {
-  const { timeoutMs, pollIntervalMs } = opts.timing;
+  const { timeoutMs } = opts.timing;
+  let pollIntervalMs = opts.timing.pollIntervalMs;
   const start = Date.now();
   // First fetch fires immediately so callers don't pay one whole
   // interval before learning the operation already terminated.
@@ -132,5 +138,11 @@ export async function pollUntil<T>(
     // wakes immediately and surfaces as KashAbortedError.
     const remaining = timeoutMs - elapsed;
     await sleepWithAbort(Math.min(pollIntervalMs, remaining), opts.signal);
+    if (opts.backoff !== undefined) {
+      pollIntervalMs = Math.max(
+        pollIntervalMs,
+        Math.min(pollIntervalMs * opts.backoff.factor, opts.backoff.maxIntervalMs)
+      );
+    }
   }
 }

@@ -39,7 +39,7 @@ const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_\-:.]+$/;
  *
  * Returns `undefined` when no randomness source exists, which is NOT treated
  * as "generate nothing and carry on": `request` drops maxRetries to 0 for that
- * POST rather than repeating an unprotected write (`.claude/rules/failed-reads.md`).
+ * POST rather than repeating an unprotected write.
  * `crypto.randomUUID` is secure-context-only in browsers, so `getRandomValues`
  * — which is not — is a real fallback rather than a formality.
  */
@@ -53,6 +53,27 @@ export function autoIdempotencyKey(): string | undefined {
     return `sdk-auto-${hex}`;
   }
   return undefined;
+}
+
+/** The longest `clientRequestId` the API takes. Its alphabet is the key's. */
+const CLIENT_REQUEST_ID_MAX_LENGTH = 128;
+
+/**
+ * The `clientRequestId` a trade sent with `key` carries when the caller gave
+ * none: the key itself, or its SHA-256 when it is longer than an id may be.
+ * Always the same for the same key, so the call can be repeated from another
+ * process with the key alone. `undefined` for a long key on a runtime
+ * without Web Crypto digests: no id is safer than one a repeat could not
+ * derive again.
+ */
+export async function clientRequestIdFor(key: string): Promise<string | undefined> {
+  if (key.length <= CLIENT_REQUEST_ID_MAX_LENGTH) return key;
+  const subtle = (globalThis.crypto as Partial<Crypto> | undefined)?.subtle;
+  if (subtle === undefined) return undefined;
+  const digest = await subtle.digest('SHA-256', new TextEncoder().encode(key));
+  let hex = '';
+  for (const b of new Uint8Array(digest)) hex += b.toString(16).padStart(2, '0');
+  return `sha256-${hex}`;
 }
 
 export function validateIdempotencyKey(key: string): void {

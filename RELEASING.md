@@ -57,8 +57,7 @@ Inside the monorepo, edit two files in lockstep:
 The unit test in `tests/unit/user-agent.test.ts` asserts the two stay
 in sync — the test fails if you forget one.
 
-Before renaming anything in the CHANGELOG, check the public API against the
-last published version:
+Check the public API against the last published version:
 
 ```bash
 cd packages/sdk
@@ -88,7 +87,9 @@ The script packs the published version (`npm pack`) and this build
    seed before it is published.
 
 Its report goes to stdout (or `--out <file>`). With `--check-changelog` it
-fails unless `[Unreleased]` lists exactly the exports the first check found
+fails unless the pending entry (`[Unreleased]`, or the entry of the
+`package.json` version once `[Unreleased]` is renamed and left empty) lists
+exactly the exports the first check found
 under `### Breaking (API diff against <base>)`, and exactly the schemas the
 second found under `### Validation changes (schema corpus against <base>)`.
 It needs read access to the npm registry.
@@ -104,8 +105,7 @@ Then update `packages/sdk/CHANGELOG.md`: rename `[Unreleased]` to the new
 version + date, leave a fresh empty `[Unreleased]` heading on top.
 
 Land on monorepo `staging`. Monorepo `main` reaches the release when it next
-fast-forwards after a production release; nothing is committed on `main`
-(`docs/runbooks/promotion-and-deployment.md`, "kash `main`").
+fast-forwards after a production release; nothing is committed on `main`.
 
 > **Independence from `@kashdao/protocol-sdk`**: this package has no
 > runtime dependency on `@kashdao/protocol-sdk`. The two SDKs release
@@ -136,10 +136,15 @@ What the script does:
    `package.json` (workspace devDeps replaced with registry pins; no
    workspace runtime deps exist for this package).
 6. Commits with message `release: v<version>` and tags `v<version>`.
-7. Pushes `main` + the tag to the mirror.
+7. Pushes `main` and the tag to the mirror in one atomic push.
 
-`--dry-run` prepares the mirror tree without committing or pushing.
-`--skip-push` commits + tags locally but doesn't push.
+It refuses to push while the package has uncommitted changes. A repeat is
+safe: when the mirror already has the tree it only makes sure the tag names
+it, and creates the tag if it is missing. A tag that names another commit is
+refused, unless `--force-tag` moves it (only for a version nobody published).
+
+`--dry-run` and `--skip-push` commit and tag in the temp clone and push
+nothing.
 `--local-output=<path>` skips the clone entirely and just writes the
 prepared mirror tree to a local directory — best for inspection.
 

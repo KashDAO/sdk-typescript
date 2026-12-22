@@ -205,6 +205,28 @@ export abstract class KashError extends Error {
    */
   clientRequestId: string | undefined;
   /**
+   * The `Idempotency-Key` the failing write was sent with: yours, or the one
+   * the SDK generated when you gave none. To repeat the call, pass it back as
+   * `idempotencyKey` with the same body. `undefined` on a read, on an error
+   * thrown before anything was sent, and when the runtime had no randomness
+   * to generate one.
+   */
+  idempotencyKey: string | undefined;
+  /**
+   * `true` when the write may have taken effect although the call failed: no
+   * answer arrived (a timeout, a dropped connection, a caller abort in
+   * flight), the answer could not be read, the API answered a `5xx`, or an
+   * earlier attempt of the same call ended in one of these. Then never start
+   * again without {@link idempotencyKey}: check the resource, or repeat the
+   * call with the same key and body. A withdrawal or trade is then made at
+   * most once.
+   *
+   * `false` when nothing was sent, or when the API refused the first attempt
+   * with its own code. It speaks for this call only: an earlier call with the
+   * same key may still have succeeded. Always `false` on a read.
+   */
+  outcomeUnknown: boolean;
+  /**
    * Whether the error class represents a transient failure that the
    * caller may retry. Concrete subclasses set this; the base value
    * is `false` so opaque future codes default to non-retryable.
@@ -231,6 +253,8 @@ export abstract class KashError extends Error {
     this.deprecation = init.deprecation;
     this.extensions = init.extensions;
     this.clientRequestId = undefined;
+    this.idempotencyKey = undefined;
+    this.outcomeUnknown = false;
     // Restore prototype chain after `super` (matters when consumers
     // transpile to ES5 or use `Object.setPrototypeOf` lints).
     Object.setPrototypeOf(this, new.target.prototype);
@@ -282,6 +306,8 @@ export abstract class KashError extends Error {
       deprecation: this.deprecation,
       extensions: this.extensions,
       clientRequestId: this.clientRequestId,
+      idempotencyKey: this.idempotencyKey,
+      outcomeUnknown: this.outcomeUnknown,
     };
   }
 }

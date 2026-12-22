@@ -14,7 +14,7 @@
  * Both fixtures are REAL rows copied from the staging feed rather than
  * hand-written, because the shape is exactly what was in dispute — a fixture
  * that agrees with the schema by construction cannot tell the two readings
- * apart (`.claude/rules/calibrate-your-instruments.md`).
+ * apart.
  */
 import { describe, expect, it } from 'vitest';
 

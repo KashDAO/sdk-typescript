@@ -205,6 +205,13 @@ export const PRODUCTION_BASE_URL = 'https://api.kash.bot/v1' as const;
 export const STAGING_BASE_URL = 'https://api-staging.kash.bot/v1' as const;
 
 /**
+ * Where a client's `baseUrl` came from: the caller's config (`explicit`),
+ * `KASH_BASE_URL` (`env`), the API key's prefix (`inferred`), or the
+ * production default (`default`). Sign-up refuses `default` without a key.
+ */
+export type BaseUrlSource = 'explicit' | 'env' | 'inferred' | 'default';
+
+/**
  * Derive the base URL from the API key when the consumer didn't pass
  * one explicitly. Returns `undefined` if the key shape isn't
  * recognised (the schema's default of {@link PRODUCTION_BASE_URL}

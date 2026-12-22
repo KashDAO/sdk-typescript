@@ -85,7 +85,11 @@ import {
   type TradeResource,
 } from '../schemas/trade.js';
 
+import { createMockAccounts, type MockAccounts, type MockAccountsOverrides } from './accounts.js';
 import {
+  DEFAULT_ACCOUNT,
+  DEFAULT_ACCOUNT_KEY,
+  DEFAULT_ACCOUNT_SECURITY_EVENT,
   DEFAULT_ACCOUNT_USAGE,
   DEFAULT_BALANCE,
   DEFAULT_CLAIMABLE_POSITION,
@@ -116,9 +120,18 @@ import {
   type MockMarketRequestsOverrides,
 } from './market-requests.js';
 import { checkOptions, toMockPage, type MockListResult } from './mock-support.js';
+import {
+  createMockDeposits,
+  createMockWithdrawals,
+  type MockDeposits,
+  type MockDepositsOverrides,
+  type MockWithdrawals,
+  type MockWithdrawalsOverrides,
+} from './money.js';
 
 import type { HealthCheckResult } from '../client.js';
-import type { AccountClient } from '../clients/account.js';
+import type { AccountClient, ListAccountParams } from '../clients/account.js';
+import type { ApiKeysClient } from '../clients/api-keys.js';
 import type { BalanceClient } from '../clients/balance.js';
 import type { MarketsClient } from '../clients/markets.js';
 import type {
@@ -150,6 +163,7 @@ import type {
 import type { TracesClient } from '../clients/traces.js';
 import type {
   TradesClient,
+  ConfirmTradeOptions,
   CreateTradeOptions,
   TradeConfirmation,
   TradeCreateResult,
@@ -163,7 +177,12 @@ import type {
   VerifySignatureResult,
 } from '../clients/webhooks.js';
 import type { AccountRequestOverrides } from '../internal/request-options.js';
-import type { AccountUsage } from '../schemas/account.js';
+import type {
+  AccountKey,
+  AccountResource,
+  AccountSecurityEvent,
+  AccountUsage,
+} from '../schemas/account.js';
 import type { BalanceResource } from '../schemas/balance.js';
 import type {
   ListMarketsParams,
@@ -205,7 +224,7 @@ export type MockTradesOverrides = {
   readonly confirm?: (
     id: string,
     body: { token: string },
-    opts?: AccountRequestOverrides
+    opts?: ConfirmTradeOptions
   ) => TradeResource | Promise<TradeResource>;
   readonly get?: (
     id: string,
@@ -269,6 +288,14 @@ export type MockWebhooksOverrides = {
 
 export type MockAccountOverrides = {
   readonly usage?: () => AccountUsage | Promise<AccountUsage>;
+  readonly get?: () => AccountResource | Promise<AccountResource>;
+  readonly keys?: (params?: ListAccountParams) => MockListResult<AccountKey>;
+  readonly securityEvents?: (params?: ListAccountParams) => MockListResult<AccountSecurityEvent>;
+};
+
+/** `revokeSelf` resolves by default; a handler that throws stands in for a refusal. */
+export type MockApiKeysOverrides = {
+  readonly revokeSelf?: () => void | Promise<void>;
 };
 
 export type MockTracesOverrides = {
@@ -353,8 +380,12 @@ export type MockKashClientOverrides = {
   readonly portfolio?: MockPortfolioOverrides;
   readonly webhooks?: MockWebhooksOverrides;
   readonly account?: MockAccountOverrides;
+  readonly apiKeys?: MockApiKeysOverrides;
+  readonly accounts?: MockAccountsOverrides;
   readonly traces?: MockTracesOverrides;
   readonly balance?: MockBalanceOverrides;
+  readonly withdrawals?: MockWithdrawalsOverrides;
+  readonly deposits?: MockDepositsOverrides;
   readonly partnerAccounts?: MockPartnerAccountsOverrides;
   readonly marketConversations?: MockMarketConversationsOverrides;
   readonly marketRequests?: MockMarketRequestsOverrides;
@@ -381,9 +412,13 @@ export type MockKashClient = {
     WebhooksClient,
     'list' | 'redeliver' | 'rotateSecret' | 'verifySignature' | 'constructEvent'
   >;
-  readonly account: Pick<AccountClient, 'usage'>;
+  readonly account: Pick<AccountClient, 'usage' | 'get' | 'keys' | 'securityEvents'>;
+  readonly apiKeys: Pick<ApiKeysClient, 'revokeSelf'>;
+  readonly accounts: MockAccounts;
   readonly traces: Pick<TracesClient, 'get'>;
   readonly balance: Pick<BalanceClient, 'get'>;
+  readonly withdrawals: MockWithdrawals;
+  readonly deposits: MockDeposits;
   readonly partnerAccounts: Pick<
     PartnerAccountsClient,
     | 'create'
@@ -422,6 +457,8 @@ export function createMockKashClient(overrides: MockKashClientOverrides = {}): M
   const p = overrides.portfolio ?? {};
   const w = overrides.webhooks ?? {};
   const a = overrides.account ?? {};
+  const ak = overrides.apiKeys ?? {};
+  const ac = overrides.accounts ?? {};
   const tr = overrides.traces ?? {};
   const b = overrides.balance ?? {};
   const pa = overrides.partnerAccounts ?? {};
@@ -454,7 +491,7 @@ export function createMockKashClient(overrides: MockKashClientOverrides = {}): M
         checkOptions(opts);
         return t.create ? t.create(body, opts) : defaultTradeCreate(body);
       },
-      confirm: async (id: string, body: { token: string }, opts?: AccountRequestOverrides) => {
+      confirm: async (id: string, body: { token: string }, opts?: ConfirmTradeOptions) => {
         checkOptions(opts);
         return t.confirm
           ? t.confirm(id, body, opts)
@@ -579,7 +616,25 @@ export function createMockKashClient(overrides: MockKashClientOverrides = {}): M
     },
     account: {
       usage: async () => (a.usage ? a.usage() : DEFAULT_ACCOUNT_USAGE),
+      get: async () => (a.get ? a.get() : DEFAULT_ACCOUNT),
+      keys: async (params?: ListAccountParams) => {
+        const limit = pageLimit(params?.limit, 'account.keys', 50);
+        return toMockPage(a.keys ? await a.keys(params) : [DEFAULT_ACCOUNT_KEY], limit);
+      },
+      securityEvents: async (params?: ListAccountParams) => {
+        const limit = pageLimit(params?.limit, 'account.securityEvents', 50);
+        const result = a.securityEvents
+          ? await a.securityEvents(params)
+          : [DEFAULT_ACCOUNT_SECURITY_EVENT];
+        return toMockPage(result, limit);
+      },
     },
+    apiKeys: {
+      revokeSelf: async () => {
+        if (ak.revokeSelf) await ak.revokeSelf();
+      },
+    },
+    accounts: createMockAccounts(ac),
     traces: {
       get: async (correlationId: string, opts?: AccountRequestOverrides) => {
         checkOptions(opts);
@@ -592,6 +647,8 @@ export function createMockKashClient(overrides: MockKashClientOverrides = {}): M
         return b.get ? b.get(opts) : DEFAULT_BALANCE;
       },
     },
+    withdrawals: createMockWithdrawals(overrides.withdrawals ?? {}),
+    deposits: createMockDeposits(overrides.deposits ?? {}),
     // The partner methods mirror the real client's client-side checks (body
     // schemas, UUID ids, the required withdrawal key), so a test of the bad
     // input path sees the same throw it would in production.
@@ -795,10 +852,15 @@ function defaultTradeCreate(body: CreateTradeBody): TradeCreateResult {
 // Re-export fixtures so test files can import them from the same
 // barrel as the factory.
 export {
+  DEFAULT_ACCOUNT,
+  DEFAULT_ACCOUNT_KEY,
+  DEFAULT_ACCOUNT_SECURITY_EVENT,
+  DEFAULT_ACCOUNT_SIGNUP,
   DEFAULT_ACCOUNT_USAGE,
   DEFAULT_BALANCE,
   DEFAULT_CLAIMABLE_POSITION,
   DEFAULT_COMPLETED_TRADE,
+  DEFAULT_ISSUED_ACCOUNT_KEY,
   DEFAULT_MARKET,
   DEFAULT_MARKET_CONVERSATION,
   DEFAULT_MARKET_CONVERSATION_MESSAGE,
@@ -828,6 +890,8 @@ export type {
   MockTranscriptPage,
   MockTranscriptResult,
 } from './market-conversations.js';
+export type { MockAccountsOverrides } from './accounts.js';
+export type { MockDepositsOverrides, MockWithdrawalsOverrides } from './money.js';
 export type { MockMarketRequestsOverrides } from './market-requests.js';
 export type { MockListResult, MockPageShape } from './mock-support.js';
 

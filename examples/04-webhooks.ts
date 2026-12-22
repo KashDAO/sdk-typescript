@@ -22,7 +22,8 @@ if (!WEBHOOK_SECRET) throw new Error('KASH_WEBHOOK_SECRET not set');
 app.post('/webhooks/kash', express.raw({ type: 'application/json' }), async (req, res) => {
   const rawBody = req.body.toString('utf8');
   const header = req.headers['x-kash-signature'];
-  if (typeof header !== 'string') return res.status(400).json({ error: 'missing signature' });
+  // 401, not 400: a 400 tells Kash to stop sending the event.
+  if (typeof header !== 'string') return res.status(401).json({ error: 'missing signature' });
 
   let event;
   try {
@@ -30,7 +31,7 @@ app.post('/webhooks/kash', express.raw({ type: 'application/json' }), async (req
   } catch (err) {
     if (err instanceof KashWebhookSignatureError) {
       console.warn('rejected webhook:', err.message);
-      return res.status(400).json({ error: err.message });
+      return res.status(401).json({ error: err.message });
     }
     throw err;
   }

@@ -24,6 +24,7 @@ Official TypeScript SDK for the [Kash](https://kash.bot) public API.
 - [Install](#install)
 - [Which package do I need?](#which-package-do-i-need) — `@kashdao/sdk` vs `@kashdao/protocol-sdk`
 - [API keys](#api-keys) — scopes, limits, allowlists, rotation
+- [Agent accounts](#agent-accounts) — an agent signs up and manages its own keys, no browser
 - [Test mode vs live mode](#test-mode-vs-live-mode)
 - [Quickstart](#quickstart)
 - [Configuration](#configuration)
@@ -83,15 +84,14 @@ automatically; you don't need to bring your own wallet.
 
 In the [Kash app](https://app.kash.bot), go to **Settings → API Keys →
 Create API Key**. Choose `Live` for real USDC on Solana mainnet or `Test`
-for simulated trades on Solana devnet, set the scopes and (optionally) an
-IP allowlist, and copy the plaintext secret. The key shape:
+for simulated trades on Solana devnet, set the scopes, and copy the
+plaintext secret. The key shape:
 
-| Field            | What it does                                                                   |
-| ---------------- | ------------------------------------------------------------------------------ |
-| **Name**         | Free-form label, shown in audit logs (e.g. `acme-prod-trader`).                |
-| **Mode**         | `Live` (real USDC on Solana mainnet) or `Test` (simulated, Solana devnet).     |
-| **Scopes**       | Permission set — see [API keys](#api-keys).                                    |
-| **IP allowlist** | Optional list of CIDR ranges. Empty = any IP. Recommended for production keys. |
+| Field      | What it does                                                               |
+| ---------- | -------------------------------------------------------------------------- |
+| **Name**   | Free-form label, shown in audit logs (e.g. `acme-prod-trader`).            |
+| **Mode**   | `Live` (real USDC on Solana mainnet) or `Test` (simulated, Solana devnet). |
+| **Scopes** | Permission set — see [API keys](#api-keys).                                |
 
 The plaintext secret is shown **once** — copy it now. The value looks like:
 
@@ -163,11 +163,13 @@ bun add @kashdao/sdk
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `@kashdao/sdk`                      | `KashClient`, errors and error codes, guards, chain references, and the types of markets, trades, quotes, portfolio, traces and webhooks |
 | `@kashdao/sdk/partner`              | Types of the partner surface: accounts, balances, withdrawals and their results (the methods are on `KashClient`)                        |
-| `@kashdao/sdk/schemas`              | Every Zod schema but claiming's and market conversations', for validating data yourself; the client already validates each response      |
+| `@kashdao/sdk/schemas`              | Every other Zod schema, for validating data yourself; the client already validates each response                                         |
 | `@kashdao/sdk/webhooks`             | Partner webhook payload types and schemas                                                                                                |
 | `@kashdao/sdk/claimable`            | Types and schemas of claiming: `portfolio.claimable()`'s argument and result, and the `position.claimable` payload                       |
 | `@kashdao/sdk/market-conversations` | Types, schemas and the content-refusal guard of market conversations (preview); the methods are on `kash.marketConversations`            |
 | `@kashdao/sdk/market-requests`      | Types, schemas and the submit-blocked guard of market requests (preview); the methods are on `kash.marketRequests`                       |
+| `@kashdao/sdk/accounts`             | Types, schemas, scopes and secret helpers of agent accounts; the methods are on `kash.accounts`, `kash.account` and `kash.apiKeys`       |
+| `@kashdao/sdk/money`                | Types and schemas of a user key's withdrawals and deposits; the methods are on `kash.withdrawals` and `kash.deposits`                    |
 | `@kashdao/sdk/testing`              | A fixture-driven mock client and a test webhook signer                                                                                   |
 
 Most integrations import only from `@kashdao/sdk`.
@@ -247,10 +249,8 @@ actual on-chain trade signing.
 
 ### Prefer the terminal?
 
-If you want a one-binary entry point that wraps both packages above
-behind a single `kash …` command — with multi-profile auth, JSON
-output for AI agents, shell completion, and `kash protocol …` for
-the on-chain path — see [`@kashdao/cli`](https://www.npmjs.com/package/@kashdao/cli).
+If you want the API as a single `kash …` command, with multi-profile
+auth, JSON output for AI agents and shell completion, see [`@kashdao/cli`](https://www.npmjs.com/package/@kashdao/cli).
 
 ### Python integrator?
 
@@ -273,20 +273,25 @@ endpoint for each operation; if your key lacks the scope, the request
 returns `403 INSUFFICIENT_SCOPE` and the SDK throws
 `KashAuthorizationError`.
 
-| Scope              | Unlocks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `markets:read`     | `kash.markets.list()`, `kash.markets.get()`, `kash.markets.predictions()`. Granted by default on every tier.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `markets:quote`    | `kash.quotes.buy()`, `kash.quotes.sell()`. Split from `markets:read` because quotes are RPC-heavy and customers may want to throttle quote traffic independently. Granted by default.                                                                                                                                                                                                                                                                                                                                                                 |
-| `trades:read`      | `kash.trades.list()`, `kash.trades.get()`, `kash.traces.get()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `trades:write`     | `kash.trades.create()`, `kash.trades.confirm()`, `kash.trades.waitForCompletion()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `portfolio:read`   | `kash.portfolio.get()`, `kash.portfolio.positions()`, `kash.portfolio.claimable()`, `kash.balance.get()`.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `webhooks:manage`  | `kash.webhooks.list()`, `kash.webhooks.redeliver()`, `kash.webhooks.rotateSecret()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `auth:manage`      | `kash.account.usage()` plus API key self-service in the app (issue / list / revoke own keys — those operations aren't exposed in the SDK yet).                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `markets:write`    | `kash.marketConversations.start()`, `kash.marketConversations.sendMessage()`, `kash.marketConversations.list()`, `kash.marketConversations.get()`, `kash.marketConversations.messages()`, `kash.marketConversations.waitForReply()`, `kash.marketRequests.list()`, `kash.marketRequests.get()`, `kash.marketRequests.quote()`, `kash.marketRequests.submit()`, `kash.marketRequests.withdraw()`, `kash.marketRequests.waitForStatus()`: the market creation API (preview). Never granted by default; available when the market creation API launches. |
-| `partner:accounts` | Partner keys only: every `kash.partnerAccounts` method, its `withdrawals` included. See [Partner integration](#partner-integration).                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Scope               | Unlocks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `markets:read`      | `kash.markets.list()`, `kash.markets.get()`, `kash.markets.predictions()`. Granted by default on every tier.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `markets:quote`     | `kash.quotes.buy()`, `kash.quotes.sell()`. Split from `markets:read` because quotes are RPC-heavy and customers may want to throttle quote traffic independently. Granted by default.                                                                                                                                                                                                                                                                                                                                                                 |
+| `trades:read`       | `kash.trades.list()`, `kash.trades.get()`, `kash.traces.get()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `trades:write`      | `kash.trades.create()`, `kash.trades.confirm()`, `kash.trades.waitForCompletion()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `portfolio:read`    | `kash.portfolio.get()`, `kash.portfolio.positions()`, `kash.portfolio.claimable()`, `kash.balance.get()`, `kash.withdrawals.list()`, `kash.withdrawals.get()`, `kash.withdrawals.waitFor()`, `kash.deposits.list()`, `kash.deposits.get()`, `kash.deposits.waitFor()`.                                                                                                                                                                                                                                                                                |
+| `webhooks:manage`   | `kash.webhooks.list()`, `kash.webhooks.redeliver()`, `kash.webhooks.rotateSecret()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `auth:manage`       | `kash.account.usage()`, plus API key self-service in the app (issue / list / revoke own keys).                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `markets:write`     | `kash.marketConversations.start()`, `kash.marketConversations.sendMessage()`, `kash.marketConversations.list()`, `kash.marketConversations.get()`, `kash.marketConversations.messages()`, `kash.marketConversations.waitForReply()`, `kash.marketRequests.list()`, `kash.marketRequests.get()`, `kash.marketRequests.quote()`, `kash.marketRequests.submit()`, `kash.marketRequests.withdraw()`, `kash.marketRequests.waitForStatus()`: the market creation API (preview). Never granted by default; available when the market creation API launches. |
+| `withdrawals:write` | `kash.withdrawals.quote()`, `kash.withdrawals.create()`: move the account's USDC out. Only a key issued with an agent account's secret can hold it (`kash.accounts.issueKey()`), and only when asked for; a key made in the Kash app cannot. Anyone holding the key can withdraw up to the account's daily limit.                                                                                                                                                                                                                                     |
+| `partner:accounts`  | Partner keys only: every `kash.partnerAccounts` method, its `withdrawals` included. See [Partner integration](#partner-integration).                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 > **`kash.healthCheck()` is the only fully public method** — no API
 > key required. Every other resource method authenticates via API key.
+
+> `kash.account.get()`, `kash.account.keys()`, `kash.account.securityEvents()`
+> and `kash.apiKeys.revokeSelf()` need no particular scope: any user key may
+> call them for its own account. A partner key is refused.
 
 > 💡 **Principle of least privilege**: a read-only dashboard should hold a
 > key with only `markets:read` + `markets:quote` + `portfolio:read` +
@@ -295,12 +300,10 @@ returns `403 INSUFFICIENT_SCOPE` and the SDK throws
 
 ### IP allowlist
 
-Optional `ip_allowlist` (list of CIDRs) on each key. Empty allowlist = any
-IP. When configured, requests from non-allowlisted IPs return
-`403 IP_NOT_ALLOWED` (the SDK throws `KashAuthorizationError`).
-
-For production keys, set an allowlist that includes your server egress IPs.
-For desktop/CLI keys, leave empty.
+A key can be limited to a list of IP ranges. Only Kash can set it: ask
+support@kash.bot, naming the key's prefix and your servers' egress IPs. A
+request from any other address is answered `403 IP_NOT_ALLOWED` (the SDK
+throws `KashAuthorizationError`). A key without a list works from any address.
 
 ### Rotation
 
@@ -314,19 +317,165 @@ Keys never auto-rotate. To rotate:
 For webhook signing secrets, the SDK ships a one-call rotation:
 
 ```ts
-const { secret } = await kash.webhooks.rotateSecret();
-console.log('new secret (shown once):', secret);
+const { secret, previousRetainedUntil } = await kash.webhooks.rotateSecret();
+await secretStore.put('kash-webhook-secret', secret); // returned once; never log it
 ```
 
-The previous secret is retained briefly for emergency rollback and is
-never used for signing —
-deliveries are signed with the new secret immediately upon rotation.
+For 7 days, until `previousRetainedUntil`, each delivery carries two
+signatures, one made with each secret, so a receiver that still holds the
+old one keeps working while you deploy the new one.
 
 ### Revocation
 
-Revoke a key under **Settings → API Keys → … → Revoke** in the app;
-revocation is effective immediately. Subsequent requests return
+Revoke a key under **Settings → API Keys → … → Revoke** in the app, or
+have the key revoke itself:
+
+```ts
+await kash.apiKeys.revokeSelf();
+```
+
+A key can revoke only itself. `revokeSelf()` also resolves when the key
+was already revoked, so a retried call is safe. The key stops
+authenticating within 60 seconds; later requests with it return
 `401 API_KEY_REVOKED` (`KashAuthenticationError`).
+
+---
+
+## Agent accounts
+
+An agent with no browser can create its own Kash account and issue its own
+API keys. It proves ownership with an **account secret**: 43 base64url
+characters (256 random bits) that the agent generates and keeps. Kash
+stores only a hash of it and never returns it. None of these calls takes an
+API key, and the SDK never sends one to them.
+
+Sign-up creates a real account, so a client with no API key must name its
+environment: pass `baseUrl` (`STAGING_BASE_URL` or `PRODUCTION_BASE_URL`)
+or set `KASH_BASE_URL`. Otherwise `signUp` throws `KashConfigurationError`
+(`SDK_BASE_URL_REQUIRED`) and sends nothing.
+
+```ts
+import { KashClient, STAGING_BASE_URL } from '@kashdao/sdk';
+import { generateAccountSecret } from '@kashdao/sdk/accounts';
+
+const kash = new KashClient({ baseUrl: STAGING_BASE_URL });
+
+// Store the secret and the idempotency key before sending: with both, a
+// retry after a lost answer returns the same sign-up instead of a second one.
+const accountSecret = generateAccountSecret();
+const idempotencyKey = crypto.randomUUID();
+await store({ accountSecret, idempotencyKey });
+
+// acceptedTermsVersion: the Terms of Use version the agent's operator accepted.
+const signup = await kash.accounts.signUp(
+  { termsVersion: acceptedTermsVersion, accountSecret },
+  { idempotencyKey }
+);
+
+// Waits while the account is created (usually within a minute; up to 120 s), then issues the key.
+const issued = await kash.accounts.issueKey(signup.signupId, {
+  accountSecret,
+  name: 'trading agent',
+});
+if (issued.kind === 'issued') await store({ apiKey: issued.key.key });
+```
+
+- **`termsVersion`** is the version of the Kash Terms of Use the agent's
+  operator accepts. The SDK never fills it in. A stale or absent one is
+  refused with `422 TERMS_VERSION_MISMATCH` (`KashValidationError`), whose
+  `err.extensions.currentTermsVersion` names the current version; the SDK
+  never re-sends it for you.
+  While no version of the Terms for agent accounts is published, every
+  sign-up is answered `503 ROUTE_DISABLED` (`KashMaintenanceError`) and
+  nothing is recorded.
+- **`signUp`** returns the `signupId`, its `status`, the `accountSecret` it
+  sent (yours, or one it generated when you passed none) and the
+  `idempotencyKey` it used. Keep the `signupId` and the secret: every other
+  call names both.
+- **`issueKey`** asks again, with the same `Idempotency-Key`, while the
+  account answers `409 ACCOUNT_PROVISIONING` (every
+  `max(pollIntervalMs, Retry-After)`, 12 s by default) and while its budget of
+  5 requests a minute answers `429`. At 12 s the wait spends at most 5
+  requests a minute, which the budget refills, so a `recover` call still
+  gets through. Any other refusal ends the call at
+  once. Past `timeoutMs` (120 s by default) it throws `KashTimeoutError`
+  (`SDK_POLL_TIMEOUT`): call again with the same `idempotencyKey` to resume.
+  `wait: false` sends once; `onWait` is called before each pause.
+- **The key is returned once.** A key request answered from an earlier one
+  with the same `Idempotency-Key` comes back as `kind: 'replayed'`, with the
+  key's `id`, `prefix` and current `status` but never the key itself. If the
+  key from the first answer was lost, recover.
+- **Scopes.** Without `scopes`, the key holds `AGENT_DEFAULT_KEY_SCOPES`:
+  `markets:read`, `markets:quote`, `portfolio:read`, `trades:read`,
+  `trades:write` and `webhooks:manage`. Ask for 1 to
+  `ACCOUNT_KEY_SCOPES.length` of `ACCOUNT_KEY_SCOPES`, none repeated;
+  `markets:write`, `auth:manage` and `withdrawals:write` are issued only when
+  asked for. A key with `withdrawals:write` can move the account's USDC out,
+  so keep it as close as the account secret. A key issued here
+  has no IP allowlist.
+- **Webhooks.** Pass `webhookUrl` (an HTTPS URL) to `issueKey` or `recover`
+  and the key's webhooks are delivered there; the issued key then carries
+  `webhookSecret`, the secret that signs them, once. The URL is set when the
+  key is issued and never changes. A URL Kash would not deliver to is refused
+  `400 WEBHOOK_URL_INVALID` and nothing is issued.
+- **Imports.** `generateAccountSecret`, `ACCOUNT_SECRET_PATTERN`, the
+  scopes, the types of every argument and result, and the schemas of the
+  account resources come from `@kashdao/sdk/accounts`. The methods are on
+  the client, as `kash.accounts`, `kash.account` and `kash.apiKeys`.
+
+Recover a lost key, or revoke one:
+
+```ts
+// Revokes every active key of the account and issues one.
+const recovered = await kash.accounts.recover(signupId, { accountSecret, name: 'recovered' });
+if (recovered.kind === 'issued') {
+  await store({ apiKey: recovered.key.key });
+  console.log('keys revoked:', recovered.key.revokedCount);
+}
+
+// Revokes one key. Resolves also when it was already revoked.
+await kash.accounts.revokeKey(signupId, keyId, { accountSecret });
+```
+
+Rotate the account secret when it may have leaked. Keys are untouched (to
+replace them too, recover). Store the new secret and the idempotency key
+before sending: once the rotation commits the old secret opens nothing, so a
+lost answer is recovered only by the same request, which the API answers
+again for 24 hours.
+
+```ts
+const newAccountSecret = generateAccountSecret();
+const idempotencyKey = crypto.randomUUID();
+await store({ pendingSecret: newAccountSecret, idempotencyKey });
+await kash.accounts.rotateSecret(signupId, { accountSecret, newAccountSecret }, { idempotencyKey });
+await store({ accountSecret: newAccountSecret });
+```
+
+Every key issued or recovered with the account secret, and every rotation,
+is a `security.event` webhook to the account's keys and an entry in
+`kash.account.securityEvents()`.
+
+The SDK keeps the account secret and every issued key out of its errors,
+their `toJSON()` and hook events: a client-side refusal names the field and
+the rule, never the value. A malformed secret is refused before anything is
+sent.
+
+| Code                           | Class                    | Meaning                                                                     |
+| ------------------------------ | ------------------------ | --------------------------------------------------------------------------- |
+| `ACCOUNT_PROVISIONING`         | `KashConflictError`      | the account is not ready yet; `issueKey` waits it out                       |
+| `ACCOUNT_PROVISIONING_FAILED`  | `KashConflictError`      | the account could not be created; contact Kash support with the sign-up id  |
+| `ACCOUNT_SIGNUP_NOT_FOUND`     | `KashNotFoundError`      | no sign-up has that id and secret                                           |
+| `ACCOUNT_SECRET_INVALID`       | `KashValidationError`    | the secret is not 43 base64url characters                                   |
+| `ACCOUNT_SECRET_UNCHANGED`     | `KashValidationError`    | a rotation named the current secret as the new one                          |
+| `WEBHOOK_URL_INVALID`          | `KashValidationError`    | Kash will not deliver to `webhookUrl`; nothing was issued                   |
+| `ACTIVE_KEY_LIMIT_REACHED`     | `KashConflictError`      | the account holds as many active keys as it may; revoke one first           |
+| `ACCOUNT_API_SUSPENDED`        | `KashAuthorizationError` | API access for the account is suspended                                     |
+| `SIGNUP_LOCATION_REFUSED`      | `KashAuthorizationError` | sign-up is not available where the request came from                        |
+| `LOCATION_REFUSED`             | `KashAuthorizationError` | any request from a country or region where Kash is not available            |
+| `EDGE_AUTHENTICATION_REQUIRED` | `KashAuthorizationError` | the request did not reach Kash through its edge network                     |
+| `TERMS_VERSION_MISMATCH`       | `KashValidationError`    | `termsVersion` is not the current one; see `extensions.currentTermsVersion` |
+| `SIGNUP_CAPACITY_REACHED`      | `KashRateLimitError`     | sign-ups are paused for now; retry after `retryAfterSeconds`                |
+| `RATE_LIMIT_UNAVAILABLE`       | `KashServerError`        | the rate limiter could not be reached; retried by the SDK                   |
 
 ---
 
@@ -454,15 +603,24 @@ not as a stand-in for a local Kash environment that doesn't exist.
 ## Quickstart
 
 ```ts
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+
 import { KashClient } from '@kashdao/sdk';
 
 const kash = new KashClient({ apiKey: process.env.KASH_API_KEY });
+
+// The order's id, made once and kept in a file. Run this again and it is the
+// same order, placed once. Use a new file name for each new order.
+const orderFile = 'order-1.id';
+if (!existsSync(orderFile)) writeFileSync(orderFile, crypto.randomUUID());
+const clientRequestId = readFileSync(orderFile, 'utf8');
 
 const trade = await kash.trades.create({
   marketId: 'market-uuid',
   outcomeIndex: 0,
   amount: '100',
   side: 'buy',
+  clientRequestId,
 });
 
 const completed = await kash.trades.waitForCompletion(trade.id, {
@@ -563,12 +721,12 @@ import { KashClient, SDK_API_VERSION } from '@kashdao/sdk';
 // Sends `X-Kash-Api-Version: <SDK_API_VERSION>` on every request:
 const kash = new KashClient({ apiKey });
 
-// Override to opt into newer behaviour ahead of an SDK upgrade:
-const kash = new KashClient({ apiKey, apiVersion: '2026-08-15' });
-
-// Or pin a specific older version for compatibility testing:
-const kash = new KashClient({ apiKey, apiVersion: '2026-01-01' });
+// Or pin the older version, for compatibility testing:
+const kash = new KashClient({ apiKey, apiVersion: '2026-04-29' });
 ```
+
+The API serves `2026-08-19` and `2026-04-29`; any other version is answered
+`410 API_VERSION_UNSUPPORTED`.
 
 **This release pins `2026-08-19`.** That version serves Solana markets, names
 every market's chain with `chainRef`, and omits `chainId` for a Solana market.
@@ -745,9 +903,11 @@ from a 1-USDC quote.
 ### Trades
 
 ```ts
-// Place a trade. Returns the trade itself with `idempotent` flag and
-// optional `confirmation` (set when the high-value gate fires).
-const trade = await kash.trades.create(body, { idempotencyKey: 'order-1' });
+// Place a trade. Returns the trade itself with an `idempotent` flag (it can
+// read false on a repeat: see Idempotency) and optional `confirmation` (set
+// when the high-value gate fires). `orderId`
+// is yours, one per order: with the same id the order is placed once.
+const trade = await kash.trades.create({ ...body, clientRequestId: orderId });
 
 if (trade.confirmation) {
   await kash.trades.confirm(trade.id, { token: trade.confirmation.token });
@@ -876,7 +1036,9 @@ const redemption = await kash.redemptions.create({ marketId, outcomeIndex: 0 });
 
 Requires the `trades:write` scope. The payout executes asynchronously after
 the request is accepted. Calling it again for a position that already has a
-request returns that request with `idempotent: true`. A position that cannot be
+request returns that request with `idempotent: true` (or, for a repeat with the
+same `idempotencyKey`, the stored first answer, which reads `false`; the `id`
+is the same either way). A position that cannot be
 redeemed (unresolved market, losing outcome, already redeemed) throws
 `KashConflictError` with code `POSITION_NOT_CLAIMABLE`. The same code is
 returned when a **previous redemption for that position failed**: the failed
@@ -986,6 +1148,26 @@ console.log(`24h p99 latency:  ${usage.trades['24h'].latencyMs.p99}ms`);
 Requires the `auth:manage` scope (the same scope that issues + revokes
 your own keys — "tell me about my own account" lives in the same lane).
 
+The account itself, its keys and their history take any user key:
+
+```ts
+// Who operates the account, and where its USDC goes (null until the
+// wallet is provisioned).
+const account = await kash.account.get();
+console.log(account.operatedBy, account.depositAddress);
+
+// Every key of the account, revoked ones included; never the keys themselves.
+for await (const key of await kash.account.keys()) {
+  console.log(key.prefix, key.scopes, key.revokedAt ?? 'active');
+}
+
+// Every change to those keys: created, revoked, recovered.
+const events = await kash.account.securityEvents({ limit: 20 });
+for (const event of events.data) console.log(event.occurredAt, event.action, event.source);
+```
+
+Both lists page 50 at a time by default (`limit` 1 to 100).
+
 ### Traces
 
 Every trade emits a stream of events as it moves through the pipeline
@@ -1020,6 +1202,86 @@ Requires the `portfolio:read` scope. Amounts are integer strings in USDC
 atomic units: `'25000000'` is 25 USDC. A balance the API cannot read
 throws `KashServerError` (`DEPENDENCY_UNAVAILABLE`); it is never reported
 as zero. A partner key passes `{ account }` (see below).
+
+A user key's balance read also asks Kash to look for new direct deposits
+(below); `balance.depositsCheckedAt` says when it last did, `null` before
+the first time.
+
+### Withdrawals
+
+```ts
+const quote = await kash.withdrawals.quote({ amountAtomic: '5000000', network: 'solana', address });
+if (quote.refusal !== null) throw new Error(quote.refusal.detail);
+
+// One key per withdrawal, saved before you send. To repeat this withdrawal,
+// also after a restart, read the saved key: a new key is a second withdrawal.
+const idempotencyKey = crypto.randomUUID();
+await store({ withdrawalKey: idempotencyKey });
+const { withdrawal } = await kash.withdrawals.create(
+  { amountAtomic: '5000000', destination: { network: 'solana', address } },
+  { idempotencyKey }
+);
+const done = await kash.withdrawals.waitFor(withdrawal.withdrawalId);
+if (done.status !== 'completed') console.log(done.errorCode, done.errorMessage);
+```
+
+User keys only. `quote()` and `create()` need `withdrawals:write`, which only
+a key issued with an agent account's secret can hold, not one made in the
+Kash app; `list()`, `get()` and `waitFor()` need `portfolio:read`. The amount is what leaves the
+balance: the network fee, and through the bridge its cost, come out of it.
+Withdrawals go to any address on a network the Kash app allows for the
+account (`quote().networks`), within the account's rolling 24-hour limit.
+
+- **Exactly once.** `create()` sends an `Idempotency-Key`, yours or one it
+  chooses, on every retry of the call. It is on the result and on any error
+  (`err.idempotencyKey`). Repeat a call whose outcome you do not know
+  (`err.outcomeUnknown`) with that key, never a new one: the API answers with the withdrawal if it was written
+  (`outcome: 'existing'`, or `idempotentReplay: true` when it repeats its
+  stored answer) and writes it once if it was not.
+- **Keep the key until the withdrawal has finished.** A withdrawal not yet
+  sent when its key is revoked or expires is not sent and ends `failed`:
+  wait for `completed`, `failed` or `cancelled` before revoking the key.
+- **A quote binds nothing.** It writes and reserves nothing; `create()`
+  decides again. `quote().refusal` is the refusal `create()` would meet now.
+- **`waitFor()`** polls until `completed`, `failed` or `cancelled`, starting
+  at 2 s and doubling to 30 s, for up to 600 s. The `withdrawal.*` webhooks
+  say the same without polling.
+- `list()` holds every withdrawal of the account, from the Kash app
+  (`channel: 'app'`) and from its keys (`channel: 'user_api'`, with
+  `apiKeyPrefix`).
+
+| Code                               | Class                    | Meaning                                            |
+| ---------------------------------- | ------------------------ | -------------------------------------------------- |
+| `WITHDRAWAL_BELOW_MINIMUM`         | `KashValidationError`    | below 1 USDC, or 2 USDC to a bridged network       |
+| `DESTINATION_NOT_SUPPORTED`        | `KashValidationError`    | the network is not open to this account now        |
+| `WITHDRAWAL_NETWORK_DISABLED`      | `KashValidationError`    | withdrawals to the network are paused              |
+| `RECIPIENT_NOT_ALLOWED`            | `KashValidationError`    | Kash cannot send to this address                   |
+| `INSUFFICIENT_BALANCE`             | `KashConflictError`      | the available balance does not cover the amount    |
+| `DAILY_LIMIT_EXCEEDED`             | `KashConflictError`      | over the 24-hour limit; see `retryAfterSeconds`    |
+| `WITHDRAWAL_EARLY_ACCESS_REQUIRED` | `KashAuthorizationError` | withdrawals, or this network, are in early access  |
+| `WITHDRAWAL_WALLET_UNAVAILABLE`    | `KashConflictError`      | the account has no wallet to send from yet         |
+| `IDEMPOTENCY_KEY_CONFLICT`         | `KashConflictError`      | the key was used for another amount or destination |
+| `DEPENDENCY_UNAVAILABLE`           | `KashServerError`        | the outcome is unknown; retry with the same key    |
+
+### Deposits
+
+```ts
+const since = new Date().toISOString();
+// Send USDC on Solana to the account's wallet, then:
+const { deposits, totalAtomic } = await kash.deposits.waitFor({
+  minAmountAtomic: '10000000',
+  since,
+});
+```
+
+User keys only, `portfolio:read`. Kash records a direct USDC deposit on
+Solana when the account asks: `balance.get()` and `deposits.list()` read the
+account's own history, at most once per 30 seconds whatever the number of
+keys or requests. A deposit appears once it is finalised and the account has
+asked, normally within about 45 seconds of the transfer. `waitFor()` reads
+the balance no faster than every 30 s, then the deposits recorded since
+`since`, until they add up to `minAmountAtomic`. Card and bank deposits are
+in the Kash app.
 
 ### Market conversations (preview)
 
@@ -1246,7 +1508,7 @@ header:
 
 ```ts
 await kash.balance.get({ account: accountId });
-await kash.trades.create(body, { account: accountId, idempotencyKey });
+await kash.trades.create({ ...body, clientRequestId: orderId }, { account: accountId });
 await kash.portfolio.positions({}, { account: accountId });
 ```
 
@@ -1284,7 +1546,8 @@ const kash = new KashClient({ apiKey: process.env.KASH_API_KEY });
 // the same key on every retry of it. A key reused for a later, different
 // operation (a second onboarding after a release, a second withdrawal) gets
 // the first operation's answer back instead.
-const onboardingKey = `onboard-${randomUUID()}`; // saved with the user's pending onboarding
+const onboardingKey = `onboard-${randomUUID()}`;
+await save({ externalId: 'user-8841', onboardingKey }); // before you send
 
 // 1. Create the user's account when they opt in. A second create for the
 //    same externalId returns the existing account (outcome: 'existing').
@@ -1308,8 +1571,9 @@ console.log(outcome, active.depositAddress);
 //    balances are atomic, a trade amount is a USDC decimal string.
 const { availableAtomic } = await kash.balance.get({ account: accountId });
 const trade = await kash.trades.create(
-  { marketId, outcomeIndex: 0, amount: '10', side: 'buy' }, // 10 USDC
-  { account: accountId, idempotencyKey: `trade-${orderId}` }
+  // 10 USDC. The clientRequestId is what makes the order safe to send again.
+  { marketId, outcomeIndex: 0, amount: '10', side: 'buy', clientRequestId: `trade-${orderId}` },
+  { account: accountId }
 );
 await kash.trades.waitForCompletion(trade.id, { account: accountId });
 
@@ -1320,7 +1584,8 @@ await kash.trades.waitForCompletion(trade.id, { account: accountId });
 //    rather than sending a second one. The SDK itself retries a timed-out
 //    attempt with the same key, including when the server answers that the
 //    first attempt is still running (IDEMPOTENCY_REQUEST_IN_PROGRESS).
-const withdrawalKey = `withdraw-${randomUUID()}`; // saved with the pending withdrawal
+const withdrawalKey = `withdraw-${randomUUID()}`;
+await save({ accountId, withdrawalKey }); // before you send
 const quote = await kash.partnerAccounts.withdrawals.quote(accountId, {
   amountAtomic: '2500000',
 });
@@ -1374,7 +1639,8 @@ under its own key, `{ account, outcome, idempotentReplay }` and
 
 `trades.create` predates these and keeps its published flat shape: the trade's
 own fields plus `idempotent`, which is the server's `_meta.idempotent`: the
-same fact as `outcome: 'existing'` here.
+same fact as `outcome: 'existing'` here. It has no `idempotentReplay`, so a
+stored answer reads `idempotent: false`: compare the trade's `id`.
 
 ### Withdrawal fees
 
@@ -1400,7 +1666,13 @@ Convert with integer arithmetic, never floating point:
 const toDecimal = (atomic: string) =>
   `${BigInt(atomic) / 1_000_000n}.${(BigInt(atomic) % 1_000_000n).toString().padStart(6, '0')}`;
 await kash.trades.create(
-  { marketId, outcomeIndex: 0, amount: toDecimal(availableAtomic), side: 'buy' },
+  {
+    marketId,
+    outcomeIndex: 0,
+    amount: toDecimal(availableAtomic),
+    side: 'buy',
+    clientRequestId: orderId,
+  },
   { account: accountId }
 );
 ```
@@ -1447,7 +1719,7 @@ Compare `err.code` with `KASH_ERROR_CODE` rather than a string literal:
 | `PARTNER_KEY_REQUIRES_IP_ALLOWLIST` | `KashAuthorizationError` | production partner keys need a specific IP allowlist                                                                                                                                               |
 | `RATE_LIMIT_EXCEEDED`               | `KashRateLimitError`     | see `retryAfterSeconds`                                                                                                                                                                            |
 | `ROUTE_DISABLED`                    | `KashMaintenanceError`   | the route is switched off for now                                                                                                                                                                  |
-| `DEPENDENCY_UNAVAILABLE`            | `KashServerError`        | something could not be read; nothing changed, so retry                                                                                                                                             |
+| `DEPENDENCY_UNAVAILABLE`            | `KashServerError`        | on a read, retry; on a write, the outcome is unknown: repeat it with the same id                                                                                                                   |
 
 ## Pagination
 
@@ -1542,6 +1814,7 @@ import {
   KashAuthenticationError,
   KashConfigurationError,
   KashConflictError,
+  KashError,
   KashRateLimitError,
   KashServerError,
   KashTimeoutError,
@@ -1549,9 +1822,13 @@ import {
 } from '@kashdao/sdk';
 
 try {
-  await kash.trades.create({ ...body });
+  await kash.trades.create({ ...body, clientRequestId: orderId });
 } catch (err) {
-  if (err instanceof KashRateLimitError) {
+  if (KashError.isKashError(err) && err.outcomeUnknown) {
+    // First: the trade may have been placed, whatever class the error has.
+    // Repeat the call with the same clientRequestId, never a new one.
+    console.error('Not known whether it was placed:', err.clientRequestId);
+  } else if (err instanceof KashRateLimitError) {
     console.error(`Rate limited; retry after ${err.retryAfterSeconds}s`);
   } else if (err instanceof KashConflictError) {
     console.error('Conflict:', err.code, err.message);
@@ -1564,27 +1841,63 @@ try {
 }
 ```
 
-| Subclass                    | When                                         | `isRetryable` |
-| --------------------------- | -------------------------------------------- | ------------- |
-| `KashAuthenticationError`   | 401 — bad / missing / revoked key            | false         |
-| `KashAuthorizationError`    | 403 — missing scope, IP not allowed          | false         |
-| `KashNotFoundError`         | 404                                          | false         |
-| `KashConflictError`         | 409 / 410                                    | false         |
-| `KashRateLimitError`        | 429, exposes `retryAfterSeconds`             | **true**      |
-| `KashValidationError`       | 400 / 422 + SDK-side schema mismatch         | false         |
-| `KashServerError`           | 5xx, optional `retryAfterSeconds`            | **true**      |
-| `KashMaintenanceError`      | 503 maintenance                              | **true**      |
-| `KashTimeoutError`          | SDK timeout fired                            | **true**      |
-| `KashNetworkError`          | `fetch` threw (DNS, TLS, refused)            | **true**      |
-| `KashAbortedError`          | Caller aborted (`AbortSignal`)               | false         |
-| `KashConfigurationError`    | Constructor validation failure               | false         |
-| `KashWebhookSignatureError` | `webhooks.constructEvent` signature mismatch | false         |
+| Subclass                    | When                                                                                | `isRetryable` |
+| --------------------------- | ----------------------------------------------------------------------------------- | ------------- |
+| `KashAuthenticationError`   | 401 — bad / missing / revoked key                                                   | false         |
+| `KashAuthorizationError`    | 403 — missing scope, IP not allowed, sign-up location, edge proof, suspended access | false         |
+| `KashNotFoundError`         | 404                                                                                 | false         |
+| `KashConflictError`         | 409 / 410                                                                           | false         |
+| `KashRateLimitError`        | 429, exposes `retryAfterSeconds`                                                    | **true**      |
+| `KashValidationError`       | 400 / 422 + SDK-side schema mismatch                                                | false         |
+| `KashServerError`           | 5xx, optional `retryAfterSeconds`                                                   | **true**      |
+| `KashMaintenanceError`      | 503 maintenance                                                                     | **true**      |
+| `KashTimeoutError`          | SDK timeout fired                                                                   | **true**      |
+| `KashNetworkError`          | `fetch` threw (DNS, TLS, refused)                                                   | **true**      |
+| `KashAbortedError`          | Caller aborted (`AbortSignal`)                                                      | false         |
+| `KashConfigurationError`    | Constructor validation failure                                                      | false         |
+| `KashWebhookSignatureError` | `webhooks.constructEvent` signature mismatch                                        | false         |
 
 `isRetryable: true` errors only escape the SDK after `maxRetries` is exhausted.
+It says the failure may pass, not that a write is safe to start again: for that
+read `err.outcomeUnknown`.
 
-`err.code` is typed `KashErrorCode`: the codes named in `KASH_ERROR_CODE`
-autocomplete, and any other string still type-checks, because the API adds
-codes without an SDK release. Every `KashError` carries `retryAfterSeconds`:
+### A write that failed may still have happened
+
+An answer can be lost after the API has acted. `err.outcomeUnknown` is `true`
+when that is possible: no answer arrived, it was cut short or unreadable, the
+API answered `5xx`, or an earlier attempt of the same call ended in one of
+these. A `403` or `429` after such an attempt settles nothing about it, so the
+outcome stays unknown. Then never start afresh:
+
+```ts
+try {
+  await kash.trades.create({ ...body, clientRequestId: orderId });
+} catch (err) {
+  if (KashError.isKashError(err) && err.outcomeUnknown) {
+    // Later, or from another process: the same order, placed at most once.
+    await kash.trades.create({ ...body, clientRequestId: orderId });
+  }
+}
+```
+
+What makes a repeat safe, by call:
+
+| Call                                                                 | Repeat it with                                                               |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `trades.create`                                                      | the same `clientRequestId`; an `idempotencyKey` is not what protects a trade |
+| `withdrawals.create`, `partnerAccounts.withdrawals.create`           | the same `idempotencyKey`                                                    |
+| redemptions                                                          | anything: a position is redeemed once                                        |
+| `trades.confirm`, `marketRequests.submit`, `marketRequests.withdraw` | anything: each acts once on the trade or request it names                    |
+| every other write                                                    | the same `idempotencyKey`                                                    |
+
+`err.outcomeUnknown` is `false` when nothing was sent, or when the API refused
+the first attempt of this call. It cannot speak for an earlier call.
+
+`err.code` is typed `KashErrorCode`: `KASH_ERROR_CODE` names every code a
+generally available route of the API returns, and those autocomplete. Any
+other string still type-checks, because a newer API can add a code before the
+SDK names it and the SDK's own codes (`SDK_TIMEOUT`, `SDK_NETWORK` and so on)
+share the field. Every `KashError` carries `retryAfterSeconds`:
 the server's `Retry-After` in seconds when it sent one, else `undefined`. So
 one read covers a rate limit, an outage and a hold; on `WITHDRAWALS_HELD` it
 is the time left on the 24-hour hold.
@@ -1612,7 +1925,10 @@ Every error carries:
 - `requestId` — `X-Request-ID` from the response, for support requests
 - `context: { method, path, attempt }` — the failing call + how many tries
 - `clientRequestId` — on errors from `trades.create`, the id the call sent
-  (yours or the generated one), so you can repeat the call safely
+  (yours or the one the SDK made), so you can repeat the call safely
+- `idempotencyKey` — on errors from any write, the key the call sent (yours or
+  the one the SDK made)
+- `outcomeUnknown` — whether the write may have happened although it failed
 - `cause` — the underlying error, if any
 - `.toJSON()` — structured payload safe for production logs (no `cause`/`stack`)
 
@@ -1622,16 +1938,24 @@ Two independent mechanisms. The SDK fills in both for `trades.create` when
 you supply neither; supply your own to make them span more than one call:
 
 ```ts
-// Header-level — generic across all POST routes (24h TTL).
-await kash.trades.create(body, { idempotencyKey: crypto.randomUUID() });
-
-// Body-level — checked in the database, with no time limit; unique per
-// (account, clientRequestId).
+// For a trade: checked in the database, with no time limit; unique per
+// (account, clientRequestId). Make it once per order and save it first.
 await kash.trades.create({ ...body, clientRequestId: 'order-2026-04-30-001' });
+
+// For every other write: the Idempotency-Key header, kept for 24 hours; for a
+// withdrawal, for good. Save it first too.
+await kash.withdrawals.create(withdrawal, { idempotencyKey: withdrawalKey });
 ```
 
-Replays of the same idempotent request return the original response with
-`_meta.idempotent: true`. Replays with a different body return `409
+**To repeat a trade, send the same `clientRequestId`.** The `Idempotency-Key`
+header alone does not protect one: the API forgets a key when it answers with
+an error, and an error can follow a trade it has already recorded.
+
+**To tell whether two calls are the same trade, compare the trade's `id`, not
+`idempotent`.** A repeat with the same `Idempotency-Key` gets the stored first
+answer word for word, so `idempotent` reads `false` on it. It reads `true`
+only when the API found the trade by its `clientRequestId`. Repeats with a
+different body return `409
 IDEMPOTENCY_KEY_CONFLICT` (or `409 CLIENT_REQUEST_ID_CONFLICT`). The SDK
 does **not** auto-retry these — they signal a logical conflict the caller
 must resolve. The one exception is below: a `CLIENT_REQUEST_ID_CONFLICT` on
@@ -1648,9 +1972,17 @@ drop the response to a trade that was already created, and an unkeyed retry
 would then place a second real trade. Two separate `create()` calls always get
 two distinct keys, so auto-keying never collapses two intended trades into one.
 
-Supply your own key when you want idempotency to span more than one SDK call —
-a retry after a process restart, or a job that may run twice. The SDK never
-overwrites a key you passed.
+Supply your own id when a request may be repeated by more than one SDK call:
+after a process restart, or in a job that may run twice. For a trade that is
+`clientRequestId`; for every other write, `idempotencyKey`. Save it before the
+first call and read it back for every later one. The SDK never overwrites an
+id you passed.
+
+**Upgrading from 0.6.0.** Do not repeat with 0.7.0 a trade that 0.6.0 sent
+with only an `idempotencyKey`. 0.7.0 sends a `clientRequestId` as well, so the
+API sees another request: it answers `409 IDEMPOTENCY_KEY_CONFLICT` while it
+remembers the key and places a second trade once it has forgotten it. Look for
+the trade with `kash.trades.list()` first.
 
 In the rare runtime with no `crypto` at all, no key can be generated; the SDK
 then sends the POST **once** and surfaces the error rather than repeating an
@@ -1664,15 +1996,19 @@ on any error response, including the 503 it sends when a trade was recorded but
 its event pipeline was down. A retry in any of those cases runs the trade route
 again.
 
-So `trades.create` also sends a `clientRequestId` when you supply none: one
-per call, the same on every retry of that call. The API checks it against a
+So `trades.create` also sends a `clientRequestId` when you supply none. It is
+the call's `idempotencyKey` (its SHA-256 when the key is longer than an id may
+be), so a call repeated with your own key sends the same id too. Before 0.7.0
+your key did not set the id, and a repeat from another process could place a
+second trade. The API checks it against a
 unique `(account, clientRequestId)` in the database, where the account is the
 one the trade acts for (`account` for a partner key), so a repeat of the call
 returns the trade it already recorded (`idempotent: true`) instead of placing
 another, at any age. Two `create()` calls always carry two ids, so two
-identical trades stay two trades. Your own `clientRequestId` always wins, and
-the generated one is on the result as `trade.clientRequestId`, and on any
-error `trades.create` throws as `err.clientRequestId`.
+identical trades stay two trades, unless you give both the same key. Your own
+`clientRequestId` always wins, and the one sent is on the result as
+`trade.clientRequestId`, and on any error `trades.create` throws as
+`err.clientRequestId`.
 
 So `idempotent: true` on a `create()` result does not only mean you sent a
 duplicate: when an earlier attempt of the same call recorded the trade and
@@ -1686,8 +2022,8 @@ answer such a race with the conflict anyway, for an id it generated the SDK
 knows the body is unchanged, sends the identical request once more and
 returns the recorded trade. For your own id it surfaces the conflict.
 
-There is no option to turn this off, and no reason to: the generated id is
-used only by the retries of the call that made it.
+There is no option to turn this off. One key is therefore one trade for good:
+a key reused later for a trade you mean as a new one returns the first.
 
 A keyed request that times out on the client can still be running on the
 server, which then answers the retry with `409 IDEMPOTENCY_REQUEST_IN_PROGRESS`.
@@ -1794,7 +2130,7 @@ const kash = new KashClient({
 
 // And on the catch path:
 try {
-  await kash.trades.create(body);
+  await kash.trades.create({ ...body, clientRequestId: orderId });
 } catch (err) {
   if (err instanceof KashRateLimitError && err.rateLimit) {
     console.warn(`Rate limited; ${err.rateLimit.resetSeconds}s until reset.`);
@@ -1839,7 +2175,8 @@ app.post('/webhooks/kash', express.raw({ type: 'application/json' }), async (req
     return res.status(204).end();
   } catch (err) {
     if (err instanceof KashWebhookSignatureError) {
-      return res.status(400).send(err.message);
+      // Not 400: that tells Kash to stop sending the event.
+      return res.status(401).send(err.message);
     }
     throw err;
   }
@@ -1911,6 +2248,30 @@ if (event.type === 'payout.completed') {
   await recordPayout(event.data.externalId ?? 'me', event.data.payoutId, event.data.amountAtomic);
 }
 ```
+
+### Withdrawal webhooks to user keys
+
+A user key with a webhook URL receives `withdrawal.submitted`,
+`withdrawal.completed` and `withdrawal.failed` for every withdrawal of its
+own user, whichever channel asked: `channel` is `app` (the Kash app,
+`apiKeyPrefix` null) or `user_api` (one of the account's keys, named by
+`apiKeyPrefix`). The user shape carries no `accountId` or `externalId`:
+narrow on `accountId` to tell it from a partner key's delivery.
+
+```ts
+if (event.type === 'withdrawal.submitted' && event.data.accountId === undefined) {
+  if (event.data.channel === 'user_api') alertIfNotMine(event.data.apiKeyPrefix);
+}
+```
+
+### `security.event`
+
+Sent to the account's own user keys when a key is issued (`created`) or the
+account recovered (`recovered`) with the account secret, `keyPrefix` naming
+that key, and when the account secret is rotated
+(`account_secret_rotated`, `keyPrefix` null). An action you did not take
+means the account secret has leaked: recover the account and rotate the
+secret. The payload types are in `@kashdao/sdk/webhooks`.
 
 ### `position.claimable`
 
@@ -2005,7 +2366,7 @@ app.post('/webhooks/kash', express.raw({ type: 'application/json' }), async (req
   );
   if (!result.valid) {
     console.warn('bad signature:', result.reason);
-    return res.status(400).end();
+    return res.status(401).end(); // not 400: that tells Kash to stop sending the event
   }
 
   // …process the event…
@@ -2043,6 +2404,16 @@ Three usual causes:
 The endpoint you're calling needs a scope your key doesn't have. Check the
 [scopes table](#scopes). Add the missing scope in the app, then either
 rotate the key or revoke + reissue.
+
+### `KashConflictError: ACCOUNT_PROVISIONING`
+
+The agent account is still being created, usually within a minute of
+`signUp`. `kash.accounts.issueKey()` waits it out by default, for up to
+120 s; this error reaches you only with `wait: false`, or from a call that
+is not `issueKey`. Ask again after `err.retryAfterSeconds` (5), with the
+same `idempotencyKey`. `ACCOUNT_PROVISIONING_FAILED` is final: do not
+retry; contact Kash support with the sign-up id, and never share the
+account secret.
 
 ### `Module not found: @kashdao/sdk` after install
 
@@ -2177,6 +2548,7 @@ Disable the SDK's retry and roll your own:
 ```ts
 const kash = new KashClient({ apiKey, maxRetries: 0 });
 
+// `fn` must send the same clientRequestId or idempotencyKey each time.
 async function withMyRetry<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
@@ -2188,6 +2560,10 @@ async function withMyRetry<T>(fn: () => Promise<T>): Promise<T> {
   }
   throw new Error('exhausted');
 }
+
+const clientRequestId = crypto.randomUUID(); // outside the loop: one order
+await store({ clientRequestId }); // after a restart, repeat with the saved id
+await withMyRetry(() => kash.trades.create({ ...body, clientRequestId }));
 ```
 
 ### Per-environment client (test vs live)
@@ -2220,7 +2596,7 @@ The high-value gate fires before the trade enters the pipeline. Capture
 the token from the create response, confirm, then poll:
 
 ```ts
-const trade = await kash.trades.create(body, { idempotencyKey: 'order-1' });
+const trade = await kash.trades.create({ ...body, clientRequestId: orderId });
 
 if (trade.confirmation) {
   // Show a UI / log / require human approval — token is shown ONCE.
@@ -2241,13 +2617,12 @@ id already belongs to.
 
 ```ts
 try {
-  await kash.trades.create(body, { idempotencyKey: 'order-1' });
+  await kash.trades.create({ ...body, clientRequestId: orderId });
 } catch (err) {
-  if (err instanceof KashConflictError && err.code === 'IDEMPOTENCY_KEY_CONFLICT') {
-    // The body changed since the first call. Either generate a new key
-    // (treating this as a different logical request) or fetch the
-    // original by id to inspect the prior result. NEVER auto-retry.
-    throw err;
+  if (err instanceof KashConflictError && err.code === 'CLIENT_REQUEST_ID_CONFLICT') {
+    // The body changed since the first call. Read the trade the id belongs
+    // to before deciding anything. NEVER auto-retry, and never with a new id.
+    console.error(err.message);
   }
   throw err;
 }
@@ -2260,10 +2635,7 @@ trace alongside upstream spans:
 
 ```ts
 const traceparent = `00-${traceId}-${spanId}-01`;
-await kash.trades.create(body, {
-  idempotencyKey: orderId,
-  headers: { traceparent },
-});
+await kash.trades.create({ ...body, clientRequestId: orderId }, { headers: { traceparent } });
 ```
 
 Or set it as a default for every request from one logical scope:
@@ -2276,9 +2648,10 @@ const tenantClient = kash.withConfig({
 
 ### Webhook handler with secret rotation
 
-Rotation publishes a new secret immediately. The previous one is retained
-briefly for emergency rollback and is never used for signing.
-Store both values during the rollover and try them in order. This is
+A new secret signs every delivery from the moment of the rotation. For 7
+days, until `previousRetainedUntil`, the previous one signs each delivery too.
+Store both values during the rollover and try them in order: a delivery made
+just before the rotation carries only the old signature. This is
 one of the few cases where you want the lower-level `verifySignature`
 primitive instead of `constructEvent` — `constructEvent` throws on the
 first bad signature and short-circuits the fallback.
@@ -2297,7 +2670,7 @@ app.post('/webhooks/kash', express.raw({ type: 'application/json' }), async (req
     const result = await kash.webhooks.verifySignature(body, sig, secret);
     if (result.valid) return res.status(204).end();
   }
-  return res.status(400).end();
+  return res.status(401).end();
 });
 
 // Rotate from a CLI / cron — in-memory swap is the simple version;
@@ -2378,17 +2751,14 @@ For full transparency on this release's surface — the following capabilities e
 on the Kash platform but are **not** wrapped by this SDK release. They're
 either accessible via the API directly or planned for a future version:
 
-- **Market disputes** — `/v1/markets/{id}/disputes` is served by the API
-  but not yet wrapped as SDK methods.
-
-- **API key self-service** (`auth:manage` scope) — issue/list/revoke keys
-  programmatically. Available today in the app under **Settings → API
-  Keys**; not yet wrapped as SDK methods.
+- **Disputes, revenue share, competitions and the trade-history export**
+  (`/v1/markets/{id}/disputes`, `/v1/revenue-share`, `/v1/competitions`,
+  `/v1/analytics/trade-history`) have no SDK method: use the HTTP API.
 - **Streaming / WebSocket subscriptions** — the API doesn't expose a
   streaming endpoint yet. For now, poll with `waitForCompletion()` for
   trade status and consume webhook deliveries for events.
-- **Bridge / on-ramp / off-ramp flows** — these go through the Kash app
-  UI in v1, not the public API.
+- **Card and bank deposits and payouts** are in the Kash app only. Direct
+  USDC is in the API: `kash.deposits` and `kash.withdrawals`.
 
 If any of these matter to you, [open a discussion](https://github.com/KashDAO/sdk-typescript/discussions)
 — prioritisation is driven by what real consumers need.
@@ -2421,11 +2791,12 @@ brotli-compressed:
 | `@kashdao/sdk`                      | 24 KB |
 | `@kashdao/sdk/partner`              | 1 KB  |
 | `@kashdao/sdk/schemas`              | 5 KB  |
-| `@kashdao/sdk/testing`              | 11 KB |
+| `@kashdao/sdk/testing`              | 12 KB |
 | `@kashdao/sdk/webhooks`             | 5 KB  |
 | `@kashdao/sdk/claimable`            | 2 KB  |
 | `@kashdao/sdk/market-conversations` | 2 KB  |
 | `@kashdao/sdk/market-requests`      | 2 KB  |
+| `@kashdao/sdk/accounts`             | 2 KB  |
 
 Verify locally with `pnpm build && pnpm size`.
 

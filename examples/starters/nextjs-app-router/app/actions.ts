@@ -19,13 +19,19 @@ import type { CreateTradeBody } from '@kashdao/sdk';
 export type PlaceTradeResult =
   | { kind: 'placed'; tradeId: string }
   | { kind: 'awaiting_confirmation'; tradeId: string; confirmationToken: string }
-  | { kind: 'error'; code: string; message: string };
+  | { kind: 'error'; code: string; message: string }
+  /** The trade may have been placed. Call again with the same `clientRequestId`, never a new one. */
+  | { kind: 'unknown'; message: string };
 
-export async function placeTrade(body: CreateTradeBody): Promise<PlaceTradeResult> {
+/**
+ * Place one order. The caller makes `clientRequestId` once per order and
+ * sends the same one each time it repeats that order: it is placed once.
+ */
+export async function placeTrade(
+  body: CreateTradeBody & { clientRequestId: string }
+): Promise<PlaceTradeResult> {
   try {
-    const trade = await kash.trades.create(body, {
-      idempotencyKey: crypto.randomUUID(),
-    });
+    const trade = await kash.trades.create(body);
 
     if (isAwaitingConfirmation(trade)) {
       return {
@@ -39,6 +45,7 @@ export async function placeTrade(body: CreateTradeBody): Promise<PlaceTradeResul
     return { kind: 'placed', tradeId: trade.id };
   } catch (err) {
     if (KashError.isKashError(err)) {
+      if (err.outcomeUnknown) return { kind: 'unknown', message: err.message };
       return { kind: 'error', code: err.code ?? 'UNKNOWN', message: err.message };
     }
     return { kind: 'error', code: 'UNKNOWN', message: 'Unexpected error' };
@@ -56,6 +63,7 @@ export async function confirmHighValueTrade(
     return { kind: 'placed', tradeId: trade.id };
   } catch (err) {
     if (KashError.isKashError(err)) {
+      if (err.outcomeUnknown) return { kind: 'unknown', message: err.message };
       return { kind: 'error', code: err.code ?? 'UNKNOWN', message: err.message };
     }
     return { kind: 'error', code: 'UNKNOWN', message: 'Unexpected error' };

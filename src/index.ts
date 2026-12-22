@@ -209,6 +209,7 @@ export type { ChainRef, SolanaCluster } from './chain-ref.js';
 export { MarketsClient } from './clients/markets.js';
 export { TradesClient } from './clients/trades.js';
 export type {
+  ConfirmTradeOptions,
   CreateTradeOptions,
   TradeConfirmation,
   TradeCreateResult,

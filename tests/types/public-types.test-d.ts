@@ -55,6 +55,18 @@ import {
   isTerminalTrade,
 } from '../../src/index.js';
 import {
+  type AccountKeyIssueResult,
+  type AccountKeyScope,
+  type AccountsClient,
+  type ApiKeysClient,
+  type IssuedAccountKey,
+  type ReplayedAccountKey,
+  type SignUpResult,
+  ACCOUNT_KEY_SCOPES,
+  AGENT_DEFAULT_KEY_SCOPES,
+  generateAccountSecret,
+} from '../../src/accounts.js';
+import {
   type MarketConversationMessageResult,
   type MarketConversationReply,
   type MarketConversationStartResult,
@@ -347,5 +359,29 @@ describe('market request types (preview)', () => {
       expectTypeOf(err).toMatchTypeOf<KashValidationError>();
       expectTypeOf(err.extensions.blockers).toEqualTypeOf<readonly MarketRequestBlocker[]>();
     }
+  });
+});
+
+describe('agent account types (@kashdao/sdk/accounts)', () => {
+  it('names the sub-clients the root client constructs', () => {
+    expectTypeOf<KashClient['accounts']>().toEqualTypeOf<AccountsClient>();
+    expectTypeOf<KashClient['apiKeys']>().toEqualTypeOf<ApiKeysClient>();
+  });
+
+  it('keeps the scopes open, and the defaults a subset of them', () => {
+    expectTypeOf<'a_scope_added_later'>().toMatchTypeOf<AccountKeyScope>();
+    expectTypeOf(AGENT_DEFAULT_KEY_SCOPES).toEqualTypeOf<readonly AccountKeyScope[]>();
+    expectTypeOf<(typeof ACCOUNT_KEY_SCOPES)[number]>().toMatchTypeOf<AccountKeyScope>();
+  });
+
+  it('returns the secret it sent, and tells an issued key from a replayed one', () => {
+    expectTypeOf(generateAccountSecret).returns.toEqualTypeOf<string>();
+    expectTypeOf<SignUpResult['accountSecret']>().toEqualTypeOf<string>();
+    expectTypeOf<
+      Extract<AccountKeyIssueResult, { kind: 'issued' }>['key']
+    >().toEqualTypeOf<IssuedAccountKey>();
+    expectTypeOf<
+      Extract<AccountKeyIssueResult, { kind: 'replayed' }>['key']
+    >().toEqualTypeOf<ReplayedAccountKey>();
   });
 });

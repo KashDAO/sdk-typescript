@@ -24,8 +24,28 @@
 import { describe, expect, it } from 'vitest';
 
 // SDK schemas — the consumer-facing copy.
-import { AccountUsageResponseSchema, AccountUsageSchema } from '../../src/schemas/account.js';
+import {
+  AccountKeySchema,
+  AccountResourceSchema,
+  AccountSecurityEventSchema,
+  AccountUsageResponseSchema,
+  AccountUsageSchema,
+  GetAccountResponseSchema,
+  ListAccountKeysResponseSchema,
+  ListAccountSecurityEventsResponseSchema,
+} from '../../src/schemas/account.js';
+import {
+  CreateAccountResponseSchema,
+  IssueAccountKeyResponseSchema,
+  IssuedAccountKeySchema,
+  RecoverAccountKeyResponseSchema,
+  RecoveredAccountKeySchema,
+  ReplayedAccountKeyResponseSchema,
+  ReplayedAccountKeySchema,
+  RotateAccountSecretResponseSchema,
+} from '../../src/schemas/accounts.js';
 import { BalanceResourceSchema, GetBalanceResponseSchema } from '../../src/schemas/balance.js';
+import { GetDepositResponseSchema, ListDepositsResponseSchema } from '../../src/schemas/deposit.js';
 import {
   GetMarketResponseSchema,
   ListMarketsResponseSchema,
@@ -103,6 +123,15 @@ import {
   TradeFailedPayloadSchema,
   WebhookEventSchema,
 } from '../../src/schemas/webhook-event.js';
+
+import {
+  CreateWithdrawalBodySchema,
+  CreateWithdrawalResponseSchema,
+  GetWithdrawalResponseSchema,
+  ListWithdrawalsResponseSchema,
+  WithdrawalQuoteParamsSchema,
+  WithdrawalQuoteResponseSchema,
+} from '../../src/schemas/withdrawal.js';
 
 import type { z } from 'zod';
 
@@ -299,6 +328,94 @@ export const FIXTURE_ACCOUNT_USAGE = {
   auth: {
     '24h': { failures: 0, rateLimitRejections: 0 },
   },
+};
+
+/** `GET /v1/account`: an agent account whose wallet is provisioned. */
+export const FIXTURE_ACCOUNT_RESOURCE = {
+  id: '3f2b8c1e-4a5d-4e6f-9a7b-1c2d3e4f5a6b',
+  createdAt: '2026-12-18T09:00:00.000Z',
+  operatedBy: 'agent' as const,
+  depositAddress: 'KashAgentWa11et111111111111111111111111111',
+  usdcTokenAccount: 'KashAgentUsdcAccount1111111111111111111111',
+  registrationCountry: 'CA',
+};
+
+/** One entry of `GET /v1/account/keys`. */
+export const FIXTURE_ACCOUNT_KEY = {
+  id: '7e6d5c4b-3a29-4817-a6f5-e4d3c2b1a098',
+  name: 'trading agent',
+  prefix: 'kash_test_Ab12Cd',
+  scopes: ['markets:read', 'trades:write'],
+  createdAt: '2026-12-18T09:01:00.000Z',
+  lastUsedAt: '2026-12-18T09:02:00.000Z',
+  expiresAt: null,
+  revokedAt: null,
+};
+
+/** One entry of `GET /v1/account/security-events`: a recovery, and one whose key is gone. */
+export const FIXTURE_ACCOUNT_SECURITY_EVENT = {
+  id: '11111111-2222-4333-8444-555555555555',
+  action: 'recovered' as const,
+  occurredAt: '2026-12-18T09:05:00.000Z',
+  keyId: '7e6d5c4b-3a29-4817-a6f5-e4d3c2b1a098',
+  keyPrefix: 'kash_test_Ab12Cd',
+  source: 'public_api',
+};
+
+export const FIXTURE_ACCOUNT_SECURITY_EVENT_KEY_GONE = {
+  ...FIXTURE_ACCOUNT_SECURITY_EVENT,
+  id: '11111111-2222-4333-8444-666666666666',
+  action: 'revoked' as const,
+  keyId: null,
+  keyPrefix: null,
+  source: null,
+};
+
+export const FIXTURE_ACCOUNT_PAGINATION = { cursor: 'c-2', hasMore: true, limit: 50 };
+
+/** `POST /v1/accounts` (202) and the bodies of the account-secret routes. */
+export const FIXTURE_ACCOUNT_SIGNUP = {
+  signupId: '3f2b8c1e-4a5d-4e6f-9a7b-1c2d3e4f5a6b',
+  status: 'provisioning' as const,
+};
+
+export const FIXTURE_WRITE_META = { ...FIXTURE_META, idempotent: false };
+
+/** A synthetic secret: 43 base64url characters, the shape the API takes. */
+export const FIXTURE_ACCOUNT_SECRET = 'Zq3_vT8-xW2yN5mK9pL4rB7cD1fG6hJ0sA3eU8iO2nQ';
+
+export const FIXTURE_CREATE_ACCOUNT_BODY = {
+  termsVersion: '2025-06-01',
+  accountSecret: FIXTURE_ACCOUNT_SECRET,
+  name: 'my agent',
+};
+
+export const FIXTURE_ACCOUNT_KEY_REQUEST_BODY = {
+  accountSecret: FIXTURE_ACCOUNT_SECRET,
+  name: 'trading agent',
+  scopes: ['markets:read', 'trades:write'],
+};
+
+/** `201` of `/keys`: the key, returned once. */
+export const FIXTURE_ISSUED_ACCOUNT_KEY = {
+  id: '7e6d5c4b-3a29-4817-a6f5-e4d3c2b1a098',
+  key: 'kash_test_Ab12Cd34Ef56Gh78Ij90Kl12Mn34Op56',
+  prefix: 'kash_test_Ab12Cd',
+  name: 'trading agent',
+  scopes: ['markets:read', 'trades:write'],
+  tier: 'free',
+  createdAt: '2026-12-18T09:01:00.000Z',
+};
+
+/** `201` of `/recover`. */
+export const FIXTURE_RECOVERED_ACCOUNT_KEY = { ...FIXTURE_ISSUED_ACCOUNT_KEY, revokedCount: 2 };
+
+/** `200` of a replayed `/keys` or `/recover`: no key. */
+export const FIXTURE_REPLAYED_ACCOUNT_KEY = {
+  id: '7e6d5c4b-3a29-4817-a6f5-e4d3c2b1a098',
+  prefix: 'kash_test_Ab12Cd',
+  status: 'revoked' as const,
+  createdAt: '2026-12-18T09:01:00.000Z',
 };
 
 export const FIXTURE_WEBHOOK_EVENT = {
@@ -710,6 +827,132 @@ export const FIXTURE_MARKET_REQUEST_SUBMIT_BODY = {
   expectedSponsoredAtomic: '15000000',
   expectedYouPayAtomic: '5000000',
   launch: 'auto' as const,
+};
+
+// -----------------------------------------------------------------
+// A user key's own money: `/v1/withdrawals`, `/v1/deposits`, the
+// account-secret rotation and a key issued with a webhook URL. Shapes copied
+// from the API's own schemas.
+// -----------------------------------------------------------------
+
+/** A withdrawal asked for in the Kash app, still queued. */
+export const FIXTURE_USER_WITHDRAWAL_APP = {
+  withdrawalId: '00000000-0000-4000-8000-0000000000f1',
+  amountAtomic: '5000000',
+  deliveredAmountAtomic: null,
+  minimumDeliveredAtomic: null,
+  destination: SOLANA_DESTINATION,
+  channel: 'app' as const,
+  apiKeyPrefix: null,
+  route: 'solana_transfer' as const,
+  status: 'pending' as const,
+  transactionHash: null,
+  destinationTransactionHash: null,
+  errorCode: null,
+  errorMessage: null,
+  createdAt: '2026-12-20T10:00:00.000Z',
+  completedAt: null,
+  failedAt: null,
+};
+
+/** A key's withdrawal to Base through the bridge, delivered. */
+export const FIXTURE_USER_WITHDRAWAL_USER_API_COMPLETED = {
+  ...FIXTURE_USER_WITHDRAWAL_APP,
+  withdrawalId: '00000000-0000-4000-8000-0000000000f2',
+  destination: { network: 'base' as const, address: '0x' + 'c'.repeat(40) },
+  minimumDeliveredAtomic: '4980000',
+  channel: 'user_api' as const,
+  apiKeyPrefix: 'kash_live_a1b2c3d4',
+  route: 'relay_bridge' as const,
+  status: 'completed' as const,
+  transactionHash: SOLANA_SIGNATURE,
+  destinationTransactionHash: ARC_TX_HASH,
+  completedAt: '2026-12-20T10:02:00.000Z',
+};
+
+/** A bridged withdrawal whose bridge failed and refunded the account. */
+export const FIXTURE_USER_WITHDRAWAL_REFUNDED = {
+  ...FIXTURE_USER_WITHDRAWAL_USER_API_COMPLETED,
+  status: 'cancelled' as const,
+  destinationTransactionHash: null,
+  errorCode: 'bridge_refunded' as const,
+  errorMessage: 'The bridge failed; the USDC came back to the account.',
+  completedAt: null,
+  failedAt: '2026-12-20T10:05:00.000Z',
+};
+
+export const FIXTURE_CREATE_WITHDRAWAL_BODY = {
+  amountAtomic: '5000000',
+  destination: { network: 'base' as const, address: '0x' + 'c'.repeat(40) },
+};
+
+export const FIXTURE_WITHDRAWAL_QUOTE_QUERY = {
+  amountAtomic: '5000000',
+  network: 'base' as const,
+  address: '0x' + 'c'.repeat(40),
+};
+
+/** A quote the create would accept, through the bridge. */
+export const FIXTURE_WITHDRAWAL_QUOTE = {
+  route: 'relay_bridge' as const,
+  amountAtomic: '5000000',
+  maxNetworkFeeAtomic: '10000',
+  maxBridgeCostAtomic: '10000',
+  minimumDeliveredAtomic: '4980000',
+  availableAtomic: '22500000',
+  dailyRemainingAtomic: '1000000000',
+  networks: ['solana' as const, 'base' as const],
+  refusal: null,
+};
+
+/** A quote whose amount has no terms: the bounds are null, the refusal says why. */
+export const FIXTURE_WITHDRAWAL_QUOTE_REFUSED = {
+  ...FIXTURE_WITHDRAWAL_QUOTE,
+  amountAtomic: '1000000',
+  maxNetworkFeeAtomic: null,
+  maxBridgeCostAtomic: null,
+  minimumDeliveredAtomic: null,
+  refusal: {
+    code: 'WITHDRAWAL_BELOW_MINIMUM',
+    detail: 'The smallest withdrawal through the bridge is 2 USDC.',
+  },
+};
+
+export const FIXTURE_DEPOSIT = {
+  depositId: '00000000-0000-4000-8000-0000000000f3',
+  chain: 'solana' as const,
+  signature: SOLANA_SIGNATURE,
+  senderAddress: SOLANA_DESTINATION.address,
+  asset: 'USDC' as const,
+  amountAtomic: '25000000',
+  blockTime: '2026-12-20T10:00:00.000Z',
+  detectedAt: '2026-12-20T10:00:20.000Z',
+};
+
+export const FIXTURE_DEPOSITS_META = {
+  ...FIXTURE_META,
+  depositsCheckedAt: '2026-12-20T10:00:30.000Z',
+};
+
+export const FIXTURE_ROTATE_ACCOUNT_SECRET_BODY = {
+  accountSecret: FIXTURE_ACCOUNT_SECRET,
+  newAccountSecret: 'Nw4_pQ7-rS1tU2vW3xY4zA5bC6dE7fG8hI9jK0lM1nO',
+};
+
+export const FIXTURE_ACCOUNT_SECRET_ROTATION = {
+  signupId: FIXTURE_ACCOUNT_SIGNUP.signupId,
+  rotatedAt: '2026-12-20T10:00:00.000Z',
+};
+
+export const FIXTURE_ACCOUNT_KEY_REQUEST_WITH_WEBHOOK_BODY = {
+  ...FIXTURE_ACCOUNT_KEY_REQUEST_BODY,
+  webhookUrl: 'https://agent.example.com/kash/webhooks',
+};
+
+/** A key issued with a webhook URL: its signing secret, returned once. */
+export const FIXTURE_ISSUED_ACCOUNT_KEY_WITH_WEBHOOK = {
+  ...FIXTURE_ISSUED_ACCOUNT_KEY,
+  webhookSecret: 'whsec_' + 'A'.repeat(43),
 };
 
 // -----------------------------------------------------------------
@@ -1544,5 +1787,232 @@ describe('wire-shape parity: market requests', () => {
     ]) {
       expect(SubmitMarketRequestBodySchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
+  });
+});
+
+describe('wire-shape parity: account self-service reads (AS-63)', () => {
+  it('AccountResource, with and without a wallet', () => {
+    expectAccepts(AccountResourceSchema, FIXTURE_ACCOUNT_RESOURCE, 'AccountResource');
+    expectAccepts(
+      AccountResourceSchema,
+      { ...FIXTURE_ACCOUNT_RESOURCE, depositAddress: null, usdcTokenAccount: null },
+      'AccountResource (no wallet yet)'
+    );
+  });
+
+  it('GetAccountResponse', () => {
+    expectAccepts(
+      GetAccountResponseSchema,
+      { data: FIXTURE_ACCOUNT_RESOURCE, _meta: FIXTURE_META },
+      'GetAccountResponse'
+    );
+  });
+
+  it('AccountKey and ListAccountKeysResponse', () => {
+    expectAccepts(AccountKeySchema, FIXTURE_ACCOUNT_KEY, 'AccountKey');
+    expectAccepts(
+      ListAccountKeysResponseSchema,
+      { data: [FIXTURE_ACCOUNT_KEY], pagination: FIXTURE_ACCOUNT_PAGINATION, _meta: FIXTURE_META },
+      'ListAccountKeysResponse'
+    );
+  });
+
+  it('AccountSecurityEvent and ListAccountSecurityEventsResponse', () => {
+    expectAccepts(
+      AccountSecurityEventSchema,
+      FIXTURE_ACCOUNT_SECURITY_EVENT,
+      'AccountSecurityEvent'
+    );
+    expectAccepts(
+      ListAccountSecurityEventsResponseSchema,
+      {
+        data: [FIXTURE_ACCOUNT_SECURITY_EVENT, FIXTURE_ACCOUNT_SECURITY_EVENT_KEY_GONE],
+        pagination: FIXTURE_ACCOUNT_PAGINATION,
+        _meta: FIXTURE_META,
+      },
+      'ListAccountSecurityEventsResponse'
+    );
+  });
+});
+
+describe('wire-shape parity: agent sign-up and the account-secret routes (AS-63)', () => {
+  it('CreateAccountResponse', () => {
+    expectAccepts(
+      CreateAccountResponseSchema,
+      { data: FIXTURE_ACCOUNT_SIGNUP, _meta: FIXTURE_WRITE_META },
+      'CreateAccountResponse'
+    );
+  });
+
+  it('IssueAccountKeyResponse and RecoverAccountKeyResponse', () => {
+    expectAccepts(IssuedAccountKeySchema, FIXTURE_ISSUED_ACCOUNT_KEY, 'IssuedAccountKey');
+    expectAccepts(
+      IssueAccountKeyResponseSchema,
+      { data: FIXTURE_ISSUED_ACCOUNT_KEY, _meta: FIXTURE_WRITE_META },
+      'IssueAccountKeyResponse'
+    );
+    expectAccepts(RecoveredAccountKeySchema, FIXTURE_RECOVERED_ACCOUNT_KEY, 'RecoveredAccountKey');
+    expectAccepts(
+      RecoverAccountKeyResponseSchema,
+      { data: FIXTURE_RECOVERED_ACCOUNT_KEY, _meta: FIXTURE_WRITE_META },
+      'RecoverAccountKeyResponse'
+    );
+  });
+
+  it('ReplayedAccountKeyResponse carries no key, and a replay is not an issued key', () => {
+    expectAccepts(ReplayedAccountKeySchema, FIXTURE_REPLAYED_ACCOUNT_KEY, 'ReplayedAccountKey');
+    expectAccepts(
+      ReplayedAccountKeyResponseSchema,
+      { data: FIXTURE_REPLAYED_ACCOUNT_KEY, _meta: { ...FIXTURE_META, idempotent: true } },
+      'ReplayedAccountKeyResponse'
+    );
+    expect(IssuedAccountKeySchema.safeParse(FIXTURE_REPLAYED_ACCOUNT_KEY).success).toBe(false);
+  });
+});
+
+describe("wire-shape parity: a user key's own money (AM-51)", () => {
+  const withdrawals = [
+    FIXTURE_USER_WITHDRAWAL_APP,
+    FIXTURE_USER_WITHDRAWAL_USER_API_COMPLETED,
+    FIXTURE_USER_WITHDRAWAL_REFUNDED,
+  ];
+
+  it('withdrawal envelopes: create (202 and replay), get and list', () => {
+    expectAccepts(
+      CreateWithdrawalResponseSchema,
+      { data: FIXTURE_USER_WITHDRAWAL_APP, _meta: FIXTURE_WRITE_META },
+      'CreateWithdrawalResponse'
+    );
+    expectAccepts(
+      CreateWithdrawalResponseSchema,
+      { data: FIXTURE_USER_WITHDRAWAL_APP, _meta: { ...FIXTURE_META, idempotent: true } },
+      'CreateWithdrawalResponse (replay)'
+    );
+    for (const withdrawal of withdrawals) {
+      expectAccepts(
+        GetWithdrawalResponseSchema,
+        { data: withdrawal, _meta: FIXTURE_META },
+        `GetWithdrawalResponse (${withdrawal.status})`
+      );
+    }
+    expectAccepts(
+      ListWithdrawalsResponseSchema,
+      {
+        data: withdrawals,
+        pagination: { cursor: 'c-2', hasMore: true, limit: 20 },
+        _meta: FIXTURE_META,
+      },
+      'ListWithdrawalsResponse'
+    );
+  });
+
+  it('a withdrawal create without the write meta is refused', () => {
+    expect(
+      CreateWithdrawalResponseSchema.safeParse({
+        data: FIXTURE_USER_WITHDRAWAL_APP,
+        _meta: FIXTURE_META,
+      }).success
+    ).toBe(false);
+  });
+
+  it('the channel decides the key prefix: an app withdrawal names no key', () => {
+    expect(
+      GetWithdrawalResponseSchema.safeParse({
+        data: { ...FIXTURE_USER_WITHDRAWAL_APP, apiKeyPrefix: 'kash_live_a1b2c3d4' },
+        _meta: FIXTURE_META,
+      }).success
+    ).toBe(false);
+    // A key withdrawal whose key has since been deleted keeps its channel and
+    // reads with a null prefix (review F15); a present prefix is never empty.
+    expect(
+      GetWithdrawalResponseSchema.safeParse({
+        data: { ...FIXTURE_USER_WITHDRAWAL_USER_API_COMPLETED, apiKeyPrefix: null },
+        _meta: FIXTURE_META,
+      }).success
+    ).toBe(true);
+    expect(
+      GetWithdrawalResponseSchema.safeParse({
+        data: { ...FIXTURE_USER_WITHDRAWAL_USER_API_COMPLETED, apiKeyPrefix: '' },
+        _meta: FIXTURE_META,
+      }).success
+    ).toBe(false);
+  });
+
+  it('a key withdrawal whose key no longer exists names no prefix', () => {
+    expectAccepts(
+      GetWithdrawalResponseSchema,
+      {
+        data: { ...FIXTURE_USER_WITHDRAWAL_USER_API_COMPLETED, apiKeyPrefix: null },
+        _meta: FIXTURE_META,
+      },
+      'GetWithdrawalResponse'
+    );
+  });
+
+  it('the withdrawal quote, accepted and refused, and the bodies the SDK sends', () => {
+    for (const quote of [FIXTURE_WITHDRAWAL_QUOTE, FIXTURE_WITHDRAWAL_QUOTE_REFUSED]) {
+      expectAccepts(
+        WithdrawalQuoteResponseSchema,
+        { data: quote, _meta: FIXTURE_META },
+        'WithdrawalQuoteResponse'
+      );
+    }
+    expectAccepts(
+      CreateWithdrawalBodySchema,
+      FIXTURE_CREATE_WITHDRAWAL_BODY,
+      'CreateWithdrawalBody'
+    );
+    expectAccepts(
+      WithdrawalQuoteParamsSchema,
+      FIXTURE_WITHDRAWAL_QUOTE_QUERY,
+      'WithdrawalQuoteParams'
+    );
+  });
+
+  it('deposit envelopes: list with depositsCheckedAt, and get', () => {
+    expectAccepts(
+      ListDepositsResponseSchema,
+      {
+        data: [FIXTURE_DEPOSIT],
+        pagination: { cursor: null, hasMore: false, limit: 20 },
+        _meta: FIXTURE_DEPOSITS_META,
+      },
+      'ListDepositsResponse'
+    );
+    expectAccepts(
+      ListDepositsResponseSchema,
+      {
+        data: [],
+        pagination: { cursor: null, hasMore: false, limit: 20 },
+        _meta: { ...FIXTURE_META, depositsCheckedAt: null },
+      },
+      'ListDepositsResponse (history not read yet)'
+    );
+    expectAccepts(
+      GetDepositResponseSchema,
+      { data: FIXTURE_DEPOSIT, _meta: FIXTURE_META },
+      'GetDepositResponse'
+    );
+  });
+
+  it('the secret rotation answer, and a key issued with its webhook secret', () => {
+    expectAccepts(
+      RotateAccountSecretResponseSchema,
+      { data: FIXTURE_ACCOUNT_SECRET_ROTATION, _meta: FIXTURE_WRITE_META },
+      'RotateAccountSecretResponse'
+    );
+    expectAccepts(
+      IssueAccountKeyResponseSchema,
+      { data: FIXTURE_ISSUED_ACCOUNT_KEY_WITH_WEBHOOK, _meta: FIXTURE_WRITE_META },
+      'IssueAccountKeyResponse (webhookSecret)'
+    );
+    expectAccepts(
+      RecoverAccountKeyResponseSchema,
+      {
+        data: { ...FIXTURE_ISSUED_ACCOUNT_KEY_WITH_WEBHOOK, revokedCount: 1 },
+        _meta: FIXTURE_WRITE_META,
+      },
+      'RecoverAccountKeyResponse (webhookSecret)'
+    );
   });
 });

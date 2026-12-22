@@ -131,6 +131,51 @@ describe('classifyHttpError', () => {
     expect(err).toBeInstanceOf(KashConflictError);
   });
 
+  it('ACTIVE_KEY_LIMIT_REACHED is a KashConflictError, not an authentication error (AS-62)', () => {
+    const err = classifyHttpError({ status: 409, problem: { code: 'ACTIVE_KEY_LIMIT_REACHED' } });
+    expect(err).toBeInstanceOf(KashConflictError);
+    expect(err).not.toBeInstanceOf(KashAuthenticationError);
+    expect(err.code).toBe('ACTIVE_KEY_LIMIT_REACHED');
+  });
+
+  it.each(['ACCOUNT_PROVISIONING', 'ACCOUNT_PROVISIONING_FAILED'])(
+    '409 %s → KashConflictError (AS-62)',
+    (code) => {
+      const err = classifyHttpError({ status: 409, problem: { code } });
+      expect(err).toBeInstanceOf(KashConflictError);
+      expect(err.code).toBe(code);
+    }
+  );
+
+  it.each(['SIGNUP_LOCATION_REFUSED', 'EDGE_AUTHENTICATION_REQUIRED', 'ACCOUNT_API_SUSPENDED'])(
+    '403 %s → KashAuthorizationError (AS-62)',
+    (code) => {
+      const err = classifyHttpError({ status: 403, problem: { code } });
+      expect(err).toBeInstanceOf(KashAuthorizationError);
+      expect(err.code).toBe(code);
+    }
+  );
+
+  it('422 TERMS_VERSION_MISMATCH → KashValidationError with extensions.currentTermsVersion (AS-62)', () => {
+    const err = classifyHttpError({
+      status: 422,
+      problem: { code: 'TERMS_VERSION_MISMATCH', currentTermsVersion: '2025-06-01' },
+    });
+    expect(err).toBeInstanceOf(KashValidationError);
+    expect(err.code).toBe('TERMS_VERSION_MISMATCH');
+    expect(err.extensions).toEqual({ currentTermsVersion: '2025-06-01' });
+  });
+
+  it('429 SIGNUP_CAPACITY_REACHED → KashRateLimitError (AS-62)', () => {
+    const err = classifyHttpError({
+      status: 429,
+      problem: { code: 'SIGNUP_CAPACITY_REACHED' },
+      retryAfter: '60',
+    });
+    expect(err).toBeInstanceOf(KashRateLimitError);
+    expect(err.retryAfterSeconds).toBe(60);
+  });
+
   it('429 RATE_LIMIT_EXCEEDED → KashRateLimitError with parsed Retry-After', () => {
     const err = classifyHttpError({
       status: 429,

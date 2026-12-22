@@ -1,6 +1,6 @@
 {
   "name": "@kashdao/sdk",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Official non-custodial TypeScript SDK for the Kash public API. Native fetch, zero runtime deps beyond Zod, ESM + CJS.",
   "license": "MIT",
   "author": {
@@ -106,6 +106,26 @@
       "require": {
         "types": "./dist/market-requests.d.cts",
         "default": "./dist/market-requests.cjs"
+      }
+    },
+    "./accounts": {
+      "import": {
+        "types": "./dist/accounts.d.ts",
+        "default": "./dist/accounts.js"
+      },
+      "require": {
+        "types": "./dist/accounts.d.cts",
+        "default": "./dist/accounts.cjs"
+      }
+    },
+    "./money": {
+      "import": {
+        "types": "./dist/money.d.ts",
+        "default": "./dist/money.js"
+      },
+      "require": {
+        "types": "./dist/money.d.cts",
+        "default": "./dist/money.cjs"
       }
     },
     "./package.json": "./package.json"

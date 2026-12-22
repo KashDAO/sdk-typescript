@@ -29,8 +29,9 @@
  *
  * Once the unified withdrawal limits are enabled for partner withdrawals:
  *
- *   - `DAILY_LIMIT_EXCEEDED` ({@link KashConflictError}): over 10,000 USDC in
- *     a rolling 24 hours for the user; `retryAfterSeconds` is when it frees.
+ *   - `DAILY_LIMIT_EXCEEDED` ({@link KashConflictError}): over the user's
+ *     limit for a rolling 24 hours; `detail` states the limit and
+ *     `retryAfterSeconds` is when it frees.
  *   - `RECIPIENT_NOT_ALLOWED` ({@link KashValidationError}, 422): Kash cannot
  *     send to the destination; register another.
  *   - `WITHDRAWAL_NETWORK_DISABLED` ({@link KashValidationError}, 422):
@@ -61,6 +62,7 @@ import {
   type PartnerWithdrawalQuote,
   type PartnerWithdrawalResource,
 } from '../schemas/partner-withdrawal.js';
+import { FINAL_WITHDRAWAL_STATUSES } from '../schemas/withdrawal.js';
 
 import { partnerCreateFacts, type PartnerCreateResult } from './partner-create-result.js';
 
@@ -102,9 +104,6 @@ export type WaitForWithdrawalOptions = {
   /** Caller-driven abort. */
   readonly signal?: AbortSignal;
 };
-
-/** The statuses a withdrawal ends in. Any other status, known or not, is waited on. */
-const TERMINAL_WITHDRAWAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
 /** Parameters for {@link PartnerWithdrawalsClient.list}. */
 export type ListPartnerWithdrawalsParams = {
@@ -238,7 +237,7 @@ export class PartnerWithdrawalsClient {
     const inner: RequestOverrides = opts.signal === undefined ? {} : { signal: opts.signal };
     return pollUntil(
       () => this.get(accountId, withdrawalId, inner),
-      (withdrawal) => TERMINAL_WITHDRAWAL_STATUSES.has(withdrawal.status),
+      (withdrawal) => FINAL_WITHDRAWAL_STATUSES.has(withdrawal.status),
       {
         timing,
         ...(opts.onStatus === undefined ? {} : { onStatus: opts.onStatus }),

@@ -46,6 +46,8 @@ export default defineConfig({
     claimable: 'src/claimable.ts',
     'market-conversations': 'src/market-conversations.ts',
     'market-requests': 'src/market-requests.ts',
+    accounts: 'src/accounts.ts',
+    money: 'src/money.ts',
   },
   format: ['esm', 'cjs'],
   dts: true,

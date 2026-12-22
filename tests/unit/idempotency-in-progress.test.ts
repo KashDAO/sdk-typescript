@@ -109,7 +109,7 @@ describe('IDEMPOTENCY_REQUEST_IN_PROGRESS', () => {
 
   it('honours a Retry-After the server sends with it', async () => {
     const delays: number[] = [];
-    const responses = [inProgress({ 'retry-after': '0' }), created(true)];
+    const responses = [inProgress({ 'retry-after': '1' }), created(true)];
     const kash = new KashClient({
       apiKey: 'kash_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
       baseUrl: 'https://api.test.local/v1',
@@ -126,7 +126,7 @@ describe('IDEMPOTENCY_REQUEST_IN_PROGRESS', () => {
       { idempotencyKey: 'withdraw-7f3a' }
     );
 
-    expect(delays).toEqual([0]);
+    expect(delays).toEqual([1_000]);
   });
 
   it('still in progress when the retry budget runs out: KashConflictError with the code', async () => {

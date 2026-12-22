@@ -2,8 +2,7 @@
  * `trades.create` sends a `clientRequestId` the SDK generates when the caller
  * gives none: one per call, the same on every retry of that call.
  *
- * The fake server below dedupes the way the API does
- * (`apps/public-api/src/routes/trades/create.ts`): a unique
+ * The fake server below dedupes the way the API does: a unique
  * `(user_id, client_request_id)` in the database, where `user_id` is the
  * account the trade acts for. A repeat with the same id and body answers 200
  * with the existing trade and `_meta.idempotent: true`; a repeat whose insert

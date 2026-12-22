@@ -13,13 +13,28 @@
  * }
  * ```
  *
- * Not exhaustive: the API has more codes, and adds new ones without an SDK
- * release, so `err.code` stays open ({@link KashErrorCode}). Every value
- * here exists in the API's catalogue; a contract test pins that.
+ * Every code the API returns from a generally available route is named here
+ * (the codes of the competition routes, which are not generally available,
+ * are not). A contract test inside the Kash monorepo pins this against the
+ * API's catalogue in both directions at every release. `err.code` still stays
+ * open ({@link KashErrorCode}): a newer API can add a code before the SDK
+ * names it, and the SDK's own transport codes share the field.
  */
 export const KASH_ERROR_CODE = Object.freeze({
   /** 401: the key was revoked. Issue a new one. */
   API_KEY_REVOKED: 'API_KEY_REVOKED',
+  /** 401: no `X-API-Key` header was sent on a route that needs one. */
+  API_KEY_MISSING: 'API_KEY_MISSING',
+  /** 401: the `X-API-Key` header is not shaped like a Kash key (`kash_live_` or `kash_test_` and 32 characters). */
+  API_KEY_MALFORMED: 'API_KEY_MALFORMED',
+  /** 401: the key is well formed but Kash holds no such key. */
+  API_KEY_INVALID: 'API_KEY_INVALID',
+  /** 401: the key reached its expiry time. Issue a new one. */
+  API_KEY_EXPIRED: 'API_KEY_EXPIRED',
+  /** 401: `X-Kash-Signature` was sent and did not verify against the request. */
+  REQUEST_SIGNATURE_INVALID: 'REQUEST_SIGNATURE_INVALID',
+  /** 403: the account the key belongs to is inactive. Contact Kash support; the key works again once it is active. */
+  ORGANIZATION_INACTIVE: 'ORGANIZATION_INACTIVE',
   /** 403: the key lacks the scope; a user key on a partner route is also refused this way. */
   INSUFFICIENT_SCOPE: 'INSUFFICIENT_SCOPE',
   /** 403: the request's IP is not in the key's allowlist. */
@@ -52,12 +67,16 @@ export const KASH_ERROR_CODE = Object.freeze({
   DESTINATION_MISMATCH: 'DESTINATION_MISMATCH',
   /** 422: Kash cannot send to this destination; which check refused it is not said. Register another. */
   RECIPIENT_NOT_ALLOWED: 'RECIPIENT_NOT_ALLOWED',
-  /** 409: over the user's 10,000 USDC rolling 24-hour withdrawal limit; see `retryAfterSeconds`. */
+  /** 409: over the user's rolling 24-hour withdrawal limit; see `retryAfterSeconds`. */
   DAILY_LIMIT_EXCEEDED: 'DAILY_LIMIT_EXCEEDED',
   /** 422: withdrawals to the destination's network are paused. */
   WITHDRAWAL_NETWORK_DISABLED: 'WITHDRAWAL_NETWORK_DISABLED',
   /** 409: the available balance does not cover the amount. */
   INSUFFICIENT_BALANCE: 'INSUFFICIENT_BALANCE',
+  /** 403: withdrawals, or withdrawals to this network, are open to early-access accounts only. */
+  WITHDRAWAL_EARLY_ACCESS_REQUIRED: 'WITHDRAWAL_EARLY_ACCESS_REQUIRED',
+  /** 409: the account has no wallet to send a withdrawal from yet. */
+  WITHDRAWAL_WALLET_UNAVAILABLE: 'WITHDRAWAL_WALLET_UNAVAILABLE',
   /** 409: the `Idempotency-Key` was already used with a different request. */
   IDEMPOTENCY_KEY_CONFLICT: 'IDEMPOTENCY_KEY_CONFLICT',
   /**
@@ -128,12 +147,129 @@ export const KASH_ERROR_CODE = Object.freeze({
   CREATOR_WALLET_REQUIRED: 'CREATOR_WALLET_REQUIRED',
   /** 409: the launch announces from the user's X account and none is connected. */
   CREATOR_X_ACCOUNT_REQUIRED: 'CREATOR_X_ACCOUNT_REQUIRED',
+  /**
+   * 409: the agent account is still being created; `issueKey` waits it out.
+   * Retry after `retryAfterSeconds` with the same `Idempotency-Key`.
+   */
+  ACCOUNT_PROVISIONING: 'ACCOUNT_PROVISIONING',
+  /**
+   * 409: the agent account could not be created and never will be. Do not
+   * retry: contact Kash support with the sign-up id, never the account secret.
+   */
+  ACCOUNT_PROVISIONING_FAILED: 'ACCOUNT_PROVISIONING_FAILED',
+  /** 404: no sign-up has that id and account secret; an unknown id and a wrong secret answer the same. */
+  ACCOUNT_SIGNUP_NOT_FOUND: 'ACCOUNT_SIGNUP_NOT_FOUND',
+  /** 403: API access for the account is suspended. Contact Kash support. */
+  ACCOUNT_API_SUSPENDED: 'ACCOUNT_API_SUSPENDED',
+  /** 400: `accountSecret` is not 43 base64url characters (also checked client-side). */
+  ACCOUNT_SECRET_INVALID: 'ACCOUNT_SECRET_INVALID',
+  /** 400: a rotation named the current account secret as the new one (also checked client-side). */
+  ACCOUNT_SECRET_UNCHANGED: 'ACCOUNT_SECRET_UNCHANGED',
+  /**
+   * 400: Kash will not deliver webhooks to the key's `webhookUrl` (not HTTPS,
+   * or a private, loopback or link-local address). Nothing was issued.
+   */
+  WEBHOOK_URL_INVALID: 'WEBHOOK_URL_INVALID',
+  /** 409: the account holds as many active keys as it may (5). Revoke one, or recover the account. */
+  ACTIVE_KEY_LIMIT_REACHED: 'ACTIVE_KEY_LIMIT_REACHED',
+  /** 429: Kash is not accepting new accounts right now; retry after `retryAfterSeconds`. */
+  SIGNUP_CAPACITY_REACHED: 'SIGNUP_CAPACITY_REACHED',
+  /** 403: Kash accounts cannot be created from the caller's location. */
+  SIGNUP_LOCATION_REFUSED: 'SIGNUP_LOCATION_REFUSED',
+  /**
+   * 422: `termsVersion` is not the current Terms of Use version, which
+   * `extensions.currentTermsVersion` names. Accepting it is the agent
+   * operator's decision: the SDK never re-sends it for you.
+   */
+  TERMS_VERSION_MISMATCH: 'TERMS_VERSION_MISMATCH',
+  /** 403: the request did not reach Kash through its edge. Call the documented API host. */
+  EDGE_AUTHENTICATION_REQUIRED: 'EDGE_AUTHENTICATION_REQUIRED',
+  /** 503: the rate limiter could not run, so the route refused; nothing was changed, so retry. */
+  RATE_LIMIT_UNAVAILABLE: 'RATE_LIMIT_UNAVAILABLE',
   /** 429: a rate limit ran out; see `retryAfterSeconds`. */
   RATE_LIMIT_EXCEEDED: 'RATE_LIMIT_EXCEEDED',
   /** 503: the route is switched off for now; `extensions.flag` names it. */
   ROUTE_DISABLED: 'ROUTE_DISABLED',
   /** 503: something Kash depends on could not be read; nothing was changed, so retry. */
   DEPENDENCY_UNAVAILABLE: 'DEPENDENCY_UNAVAILABLE',
+  /**
+   * 403: the request came from a country or region where Kash is not
+   * available, judged by Kash's edge from where the request came from.
+   * Nothing was read or changed, and retrying from the same location will
+   * not help. When the edge's firewall answers, the body is
+   * `application/json` and carries no `requestId`.
+   */
+  LOCATION_REFUSED: 'LOCATION_REFUSED',
+  /** 410: the `X-Kash-Api-Version` the client sent is not a version the API serves. */
+  API_VERSION_UNSUPPORTED: 'API_VERSION_UNSUPPORTED',
+  /** 404: the resource (a trade, key, webhook event and so on) is unknown or not visible to this key. */
+  RESOURCE_NOT_FOUND: 'RESOURCE_NOT_FOUND',
+  /** 500: the API failed in a way it did not expect; the cause is recorded on Kash's side. Quote `requestId` to support. */
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+  /** 504: the API's own request timeout fired; see `retryAfterSeconds`. */
+  REQUEST_TIMEOUT: 'REQUEST_TIMEOUT',
+  /** 404: the market id matches no market. */
+  MARKET_NOT_FOUND: 'MARKET_NOT_FOUND',
+  /** 409: the market does not accept trades now; `detail` names the reason. */
+  MARKET_NOT_TRADEABLE: 'MARKET_NOT_TRADEABLE',
+  /** 422: the market's contract could not price the quote. */
+  MARKET_NOT_QUOTABLE: 'MARKET_NOT_QUOTABLE',
+  /** 400: the request names a chain the API does not support for this read. */
+  CHAIN_NOT_SUPPORTED: 'CHAIN_NOT_SUPPORTED',
+  /** 400: `outcomeIndex` is negative or not below the market's outcome count. */
+  OUTCOME_INDEX_INVALID: 'OUTCOME_INDEX_INVALID',
+  /** 400: `amount` is above the platform's per-trade ceiling, whatever the key's own limits. */
+  AMOUNT_TOO_LARGE: 'AMOUNT_TOO_LARGE',
+  /** 409: the trade would pass one of the key's spending limits; `detail` names which. */
+  SPENDING_LIMIT_EXCEEDED: 'SPENDING_LIMIT_EXCEEDED',
+  /**
+   * 422: a sell of an outcome the account holds nothing of, refused because
+   * this key's last sell of it failed for that reason within the hour and no
+   * buy of it has landed since. `detail` names the earlier trade.
+   */
+  NO_POSITION: 'NO_POSITION',
+  /** 409: the account has no wallet set up yet, so trades cannot run on chain. */
+  SMART_ACCOUNT_NOT_PROVISIONED: 'SMART_ACCOUNT_NOT_PROVISIONED',
+  /** 409: the account's wallet has not given Kash permission to send its transactions; the user re-enables it in the Kash app. */
+  WALLET_DELEGATION_NOT_ENABLED: 'WALLET_DELEGATION_NOT_ENABLED',
+  /** 429: the account has as many trades in flight as it may; see `retryAfterSeconds`. */
+  TRADE_IN_FLIGHT_LIMIT_EXCEEDED: 'TRADE_IN_FLIGHT_LIMIT_EXCEEDED',
+  /** 503: trading is working through a backlog; nothing was placed, so retry after `retryAfterSeconds`. */
+  TRADE_ADMISSION_BUSY: 'TRADE_ADMISSION_BUSY',
+  /** 503: trading through the API is paused, for example during an incident; reads still work. See `retryAfterSeconds`. */
+  API_TRADE_PROCESSING_HALTED: 'API_TRADE_PROCESSING_HALTED',
+  /** 409: the trade is not awaiting confirmation, so it cannot be confirmed. */
+  TRADE_NOT_AWAITING_CONFIRMATION: 'TRADE_NOT_AWAITING_CONFIRMATION',
+  /** 409: the confirmation token does not match the trade. */
+  CONFIRMATION_TOKEN_INVALID: 'CONFIRMATION_TOKEN_INVALID',
+  /** 409: the confirmation token was already used; each token confirms once. */
+  CONFIRMATION_TOKEN_USED: 'CONFIRMATION_TOKEN_USED',
+  /** 409: the trade's confirmation window has closed. Place the trade again. */
+  CONFIRMATION_EXPIRED: 'CONFIRMATION_EXPIRED',
+  /** 409: the position is not claimable now. */
+  POSITION_NOT_CLAIMABLE: 'POSITION_NOT_CLAIMABLE',
+  /** 404: self-service redemption is off; resolved positions are paid out automatically. */
+  REDEMPTIONS_NOT_ENABLED: 'REDEMPTIONS_NOT_ENABLED',
+  /** 503: revenue-share claims cannot be taken yet; retry later. */
+  REVENUE_SHARE_CLAIMS_NOT_READY: 'REVENUE_SHARE_CLAIMS_NOT_READY',
+  /** 409: revenue-share claims are paused for everyone. */
+  REVENUE_SHARE_CLAIMS_PAUSED: 'REVENUE_SHARE_CLAIMS_PAUSED',
+  /** 409: there is no revenue share ready to claim and no open claim. */
+  REVENUE_SHARE_NOTHING_CLAIMABLE: 'REVENUE_SHARE_NOTHING_CLAIMABLE',
+  /** 422: the market has no resolution proposal that can be disputed; `detail` says which case. */
+  MARKET_NOT_DISPUTABLE: 'MARKET_NOT_DISPUTABLE',
+  /** 409: this user already disputed the market's current proposal. */
+  DISPUTE_ALREADY_FILED: 'DISPUTE_ALREADY_FILED',
+  /** 409: the disputes of the market's proposal have already been decided. */
+  DISPUTE_DECIDED: 'DISPUTE_DECIDED',
+  /** 409: the dispute window of the market's proposal has ended. */
+  DISPUTE_WINDOW_CLOSED: 'DISPUTE_WINDOW_CLOSED',
+  /** 409: the key has no webhook URL, so it has no webhook secret to rotate. */
+  WEBHOOK_NOT_CONFIGURED: 'WEBHOOK_NOT_CONFIGURED',
+  /** 429: the webhook secret was rotated less than 60 seconds ago; see `retryAfterSeconds`. */
+  WEBHOOK_SECRET_ROTATION_COOLDOWN: 'WEBHOOK_SECRET_ROTATION_COOLDOWN',
+  /** 429: the webhook event was already redelivered as many times as it may be. */
+  WEBHOOK_REPLAY_LIMIT_REACHED: 'WEBHOOK_REPLAY_LIMIT_REACHED',
 } as const);
 
 /** A code named in {@link KASH_ERROR_CODE}. */

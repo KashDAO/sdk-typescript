@@ -68,7 +68,8 @@ export default {
           event = await kash.webhooks.constructEvent(body, sig, env.KASH_WEBHOOK_SECRET);
         } catch (err) {
           if (err instanceof KashWebhookSignatureError) {
-            return new Response(err.message, { status: 400 });
+            // 401, not 400: a 400 tells Kash to stop sending the event.
+            return new Response(err.message, { status: 401 });
           }
           throw err;
         }

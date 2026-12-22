@@ -39,8 +39,12 @@ type Subclients =
   | 'portfolio'
   | 'webhooks'
   | 'account'
+  | 'apiKeys'
+  | 'accounts'
   | 'traces'
   | 'balance'
+  | 'withdrawals'
+  | 'deposits'
   | 'partnerAccounts'
   | 'marketConversations'
   | 'marketRequests';

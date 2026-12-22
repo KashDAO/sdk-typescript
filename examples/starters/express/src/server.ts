@@ -57,11 +57,12 @@ app.get('/markets/:id', async (req, res, next) => {
 // Authenticated mutation — the SDK uses the server's API key.
 app.post('/trades', express.json(), async (req, res, next) => {
   try {
-    const trade = await kash.trades.create(req.body, {
-      // Strongly recommended: forward an idempotency key from the
-      // customer to make replays safe end-to-end.
-      idempotencyKey: req.header('Idempotency-Key') ?? crypto.randomUUID(),
-    });
+    // The caller names the order, so that a request it repeats after a lost
+    // answer is the same order. An id made here would be new each time.
+    if (typeof req.body?.clientRequestId !== 'string') {
+      return res.status(400).json({ code: 'CLIENT_REQUEST_ID_REQUIRED' });
+    }
+    const trade = await kash.trades.create(req.body);
 
     if (isAwaitingConfirmation(trade)) {
       // Surface the confirmation token — the customer must confirm
@@ -92,7 +93,8 @@ app.post('/webhooks/kash', express.raw({ type: 'application/json' }), async (req
   } catch (err) {
     if (err instanceof KashWebhookSignatureError) {
       console.warn('Bad signature:', err.message);
-      return res.status(400).end();
+      // 401, not 400: a 400 tells Kash to stop sending the event.
+      return res.status(401).end();
     }
     throw err; // → centralised error handler below
   }
@@ -121,11 +123,16 @@ app.get('/health', async (_req, res) => {
 app.use(
   (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (KashError.isKashError(err)) {
-      return res.status(err.statusCode ?? 500).json({
+      // An unknown outcome is never passed on as a refusal, whatever status
+      // the last attempt met: the trade may have been placed. The caller
+      // repeats the request with the same clientRequestId.
+      return res.status(err.outcomeUnknown ? 502 : (err.statusCode ?? 500)).json({
         code: err.code,
         message: err.message,
         requestId: err.requestId,
         retryable: err.isRetryable,
+        outcomeUnknown: err.outcomeUnknown,
+        clientRequestId: err.clientRequestId,
       });
     }
     console.error(err);

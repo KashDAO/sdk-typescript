@@ -58,6 +58,10 @@ describe('constructEvent result', () => {
         }
         expectTypeOf(event.data.amountAtomic).toBeString();
         break;
+      case 'security.event':
+        expectTypeOf(event.data.keyPrefix).toEqualTypeOf<string | null>();
+        expectTypeOf(event.data.occurredAt).toBeString();
+        break;
       case 'position.claimable':
         expectTypeOf(event.data.accountId).toEqualTypeOf<string | undefined>();
         // Both account ids or neither: narrowing on one gives the other.

@@ -28,7 +28,8 @@ export async function POST(request: Request): Promise<Response> {
   } catch (err) {
     if (err instanceof KashWebhookSignatureError) {
       console.warn('Bad signature:', err.message);
-      return new Response('Invalid signature', { status: 400 });
+      // 401, not 400: a 400 tells Kash to stop sending the event.
+      return new Response('Invalid signature', { status: 401 });
     }
     throw err;
   }

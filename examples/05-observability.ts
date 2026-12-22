@@ -34,9 +34,9 @@ const kash = new KashClient({
           // server-side rollouts in your logs.
           apiVersion: e.apiVersion,
           // True when the response is a cached idempotent replay
-          // (`Idempotent-Replay: true`). For routes whose body
-          // already carries `_meta.idempotent` this is the same
-          // signal at the transport layer.
+          // (`Idempotent-Replay: true`). The replayed body is the
+          // first answer word for word, so its own
+          // `_meta.idempotent` can still read false.
           idempotentReplay: e.idempotentReplay,
           // RFC 8594 sunset advisory. `null` while the version is
           // current; populated once the server starts winding down.
