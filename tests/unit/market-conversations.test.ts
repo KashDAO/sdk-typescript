@@ -281,6 +281,18 @@ describe('marketConversations.sendMessage', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('a refusal reason this SDK does not name reaches the caller as text', async () => {
+    // An API older than the SDK still refuses a message for its wording.
+    const { kash } = client([problem(422, 'MARKET_CONTENT_REFUSED', { reason: 'profanity' })]);
+    const err = await kash.marketConversations
+      .sendMessage(CONVERSATION_ID, { content: 'hi' })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(KashValidationError);
+    if (!isMarketContentRefusal(err)) throw new Error('unreachable');
+    expect(err.extensions.reason).toBe('profanity');
+    expect(err.message).toContain('MARKET_CONTENT_REFUSED detail');
+  });
+
   it('isMarketContentRefusal is false for other 422s, a refusal without a reason, and non-errors', async () => {
     const { kash } = client([
       problem(422, 'DESTINATION_MISMATCH'),

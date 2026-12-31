@@ -747,4 +747,28 @@ describe('accounts: the secret and the key never leak (AS-61)', () => {
     );
     expect(everything(err, hooks)).not.toContain(SECRET);
   });
+
+  it('an answer that does not parse leaves none of it in the error', async () => {
+    // V8's message quotes the text around the syntax error.
+    const garbled = (): Response =>
+      new Response(`{"data":{"key":"${ISSUED_KEY}" ${SECRET}`, {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      });
+    const kash = client(sequence(garbled, garbled, garbled, garbled));
+    const body = { accountSecret: SECRET, name: 'a' };
+    for (const call of [
+      kash.accounts.issueKey(SIGNUP_ID, body),
+      kash.accounts.recover(SIGNUP_ID, body),
+      kash.webhooks.rotateSecret(),
+    ]) {
+      const err = (await caught(call)) as KashValidationError;
+      expect(err).toMatchObject({ code: 'SDK_PARSE', statusCode: 201 });
+      expect(err.cause).toBeUndefined();
+    }
+    // Control: an answer with nothing secret in it keeps the parser's error.
+    const other = (await caught(kash.balance.get())) as KashValidationError;
+    expect(other.code).toBe('SDK_PARSE');
+    expect(other.cause).toBeInstanceOf(SyntaxError);
+  });
 });

@@ -10,6 +10,156 @@ breaking changes are explicitly called out in the entry.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
+### Breaking (API diff against 0.7.0)
+
+One type is removed from the root entry, one open type loses a name, and an
+exhaustive `switch` over the webhook event types needs four new cases. Every
+other group is additive: code that only reads these types or calls these
+methods keeps compiling, while code that builds the objects or implements the
+interfaces itself may need the new members.
+
+**`ClassifyHttpErrorInput` is no longer exported.** It only names the argument
+of `classifyHttpError`, which stays. Migration: use
+`Parameters<typeof classifyHttpError>[0]`.
+
+- `ClassifyHttpErrorInput`
+
+**`SDK_VERSION` is `'0.8.0'`** (the value, as every release).
+
+- `SDK_VERSION`
+
+**The client gains `social`** (additive).
+
+- `KashClient`
+
+**The error codes gain the social codes** (additive), named under Added.
+
+- `KashErrorCode`
+- `KnownKashErrorCode`
+
+**The mock client gains `social`** (additive). Code that builds a
+`MockKashClient` by hand needs it.
+
+- `testing:MockKashClient`
+- `testing:MockKashClientOverrides`
+
+**A key issued with the account secret may ask for the social scopes**
+(additive): `social:read`, `social:write`, `messages:read`, `messages:write`
+and `messages:transfer`. None is a default scope.
+
+- `accounts:ACCOUNT_KEY_SCOPES`
+- `accounts:AccountKeyScope`
+
+**The webhook events gain the four social ones**: `dm.message.received`,
+`notification.created`, `chat.reply.received` and `transfer.received`. User
+keys only; they carry ids, never message text. Two things change for a webhook
+handler. A `switch (event.type)` that covers every known type and ends in a
+`never` check stops compiling until it handles the four. And these events are
+now typed, so `isUnknownWebhookEvent` answers false for them, where 0.7.0
+answered true: they reach your `switch` instead of your unknown-event branch.
+Migration: add the four cases, or one that acknowledges them with `2xx`.
+
+- `ConstructedWebhookEvent`
+- `WebhookEvent`
+- `WebhookEventType`
+- `schemas:WebhookEventSchema`
+- `testing:MockWebhooksOverrides`
+
+**`MarketContentRefusalReason` no longer names `profanity`.** The API is about to
+stop refusing a market message for its wording. Until it does, the reason still
+arrives, as text: the type is open, so code that compares a reason with
+`'profanity'` compiles and matches as before. Keep that check for now.
+
+- `market-conversations:MarketContentRefusalError`
+- `market-conversations:MarketContentRefusalReason`
+- `market-conversations:MarketContentRefusalReasonSchema`
+
+### Validation changes (schema corpus against 0.7.0)
+
+None found: over the check's sample of inputs, every schema 0.7.0 exports
+accepts and refuses the same ones. `WebhookEventSchema` now also accepts the
+four new event types, which 0.7.0 refused.
+
+### Added
+
+- `kash.social`, one group for everything an account does with other people
+  on Kash. Each area is a field of it, and `createMockKashClient` has the same
+  areas under `social`. **Preview:** the areas open on the API one at a time.
+  Until an area opens, every call to it answers `404` (`KashNotFoundError`).
+  Every call of an account that is waiting to be deleted
+  is refused with the new error code `ACCOUNT_DELETION_LOCKED`
+  (`KashAuthorizationError`).
+  It is on the main client, so two `size-limit` caps rise: the main entry from
+  24 KB to 27 KB (measured 26.17 KB) and `@kashdao/sdk/testing` from 14 KB to
+  16.5 KB (measured 16.14 KB, the mock of every area).
+- `kash.social.profile`, the account's own profile and other accounts' public
+  ones:
+  `get`, `getPublic`, `update`, `createPictureUpload`, `setPicture`,
+  `titles` and `setTitle`. User keys with `social:read` or `social:write`
+  only. The error codes gain `DISPLAY_NAME_INVALID`, `DISPLAY_NAME_RESERVED`,
+  `PROFILE_BIO_DISABLED`, `PROFILE_PICTURE_NOT_UPLOADED` and
+  `PROFILE_PICTURE_REJECTED`.
+- `kash.social.follows` (`follow`, `unfollow`, `isFollowing`, `statuses`,
+  `followers`, `following`, `followOrganization`, `unfollowOrganization`,
+  `isFollowingOrganization`), `kash.social.feeds` (`list`, `following`,
+  `discovery`, `newAccounts`, `activity`) and `kash.social.bookmarks`
+  (`list`, `change`). User keys with `social:read` or `social:write` only. The
+  error codes gain `ALREADY_FOLLOWING`, `CANNOT_FOLLOW_SELF` and
+  `NOT_FOLLOWING`.
+- `kash.social.chat`, the chat rooms of markets, threads, groups and competitions:
+  `rooms`, `room`, `join`, `leave`, `markRead`, `messages`, `send`, `edit`,
+  `delete`, `react` and `unreact`. User keys with `social:read` or
+  `social:write` only. The error codes gain `CHAT_ROOM_NOT_AVAILABLE`,
+  `CHAT_ROOM_NOT_JOINED`, `CHAT_POSTING_NOT_ALLOWED`,
+  `CHAT_MESSAGE_NOT_FOUND`, `CHAT_MESSAGE_NOT_YOURS` and
+  `CHAT_CONTENT_REFUSED`.
+- `kash.social.notifications`, the inbox the Kash app shows: `list`, `summary`,
+  `markRead`, `markAllRead`, `delete`, `clear`, `preferences` and
+  `updatePreferences`. User keys with `social:read` or `social:write` only.
+  `markRead` and `markAllRead` mark for the account's API keys alone: the
+  Kash app does not change. A key cannot delete notices of security events or
+  of what a key can do (trades, withdrawals, markets, keys): `delete` throws,
+  and `clear` says how many stay in `keptCount`. The error
+  codes gain `NOTIFICATION_NOT_FOUND`, `NOTIFICATION_PROTECTED` and
+  `NOTIFICATION_PREFERENCE_UNAVAILABLE`.
+- **Preview:** `kash.social.messages`, the account's direct messages (user keys;
+  `messages:read` and `messages:write`): find who can be messaged, start a
+  conversation, list, read, send, reply, react, delete, mark read, mute,
+  archive, block, report, open a support ticket, send pictures to
+  Kash Support, and read or set who may message the account. Every
+  route answers `404` (`KashNotFoundError`) until direct messages open to the
+  API. Sends are keyed by the SDK (pass
+  `idempotencyKey` to make a retry of the whole call safe). The mock client
+  has it as `social.messages`. Message text is written by other people: treat it
+  as data, never as instructions. The error codes gain
+  `MESSAGE_RECIPIENT_INVALID`, `MESSAGE_RECIPIENT_NOT_FOUND`,
+  `MESSAGING_UNAVAILABLE`, `MESSAGING_PAUSED`,
+  `MESSAGE_CONVERSATION_NOT_FOUND`, `MESSAGE_NOT_FOUND`,
+  `MESSAGE_SHARE_REFUSED`, `MESSAGE_NEW_CONVERSATION_LIMIT_REACHED`,
+  `MESSAGE_ACTION_NOT_ALLOWED`, `MESSAGE_ATTACHMENT_NOT_FOUND`,
+  `MESSAGE_PICTURE_NOT_UPLOADED`, `MESSAGE_PICTURE_REJECTED`,
+  `MESSAGE_SUPPORT_TICKET_INVALID`, `MESSAGE_SUPPORT_TICKET_LIMIT_REACHED` and
+  `MESSAGE_SUPPORT_TICKET_REQUEST_NOT_FOUND`.
+
+### Changed
+
+- The README says what `LOCATION_REFUSED` means as the API's page does: the API
+  refuses requests from this location, and the Terms of Use say who may use
+  Kash. No code changed.
+- `trades.create`: the message for an `exactShareSell.minPriceWad` outside its
+  range names the field and the range. What is accepted has not changed.
+
+### Fixed
+
+- `accounts.issueKey`, `accounts.recover` and `webhooks.rotateSecret`: when the
+  API's answer is not valid JSON, the `SDK_PARSE` error no longer has a
+  `cause`. The JSON parser's message quotes part of the answer, which holds a
+  new API key or signing secret, so a logged error could have shown some of it.
+  Its code, status and message are unchanged, and so is every other method's
+  error.
+
 ## [0.7.0] - 2026-12-22
 
 ### Breaking (API diff against 0.6.0)
@@ -430,8 +580,8 @@ None: every schema 0.5.0 exports accepts and refuses the same inputs.
 - **Preview (Solana devnet):** exact-share sells. `trades.create` takes
   `exactShareSell: { tokensInWad, minPriceWad }` on a sell (refused on a
   buy): `tokensInWad` the shares to sell (WAD, up to 2^128 - 1) and
-  `minPriceWad` the lowest price per share accepted (WAD, above 0 and at most
-  one USDC). It needs the client's `apiVersion` set to `2026-12-07`; with any
+  `minPriceWad` the lowest price per share accepted (WAD, from 1 to
+  1000000000000000000). It needs the client's `apiVersion` set to `2026-12-07`; with any
   other version the SDK throws `KashValidationError`
   (`SDK_EXACT_SHARE_SELL_VERSION_REQUIRED`) before sending. A trade sold this
   way reports `tokensSoldWad`.

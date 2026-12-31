@@ -108,9 +108,9 @@ export type AccountKeyRequest = {
    * Optional: the HTTPS URL this key's webhooks are delivered to, set once
    * now and never changed. With it the issued key carries `webhookSecret`,
    * the secret that signs its deliveries, returned once. A URL Kash would not
-   * deliver to (not HTTPS, or a private, loopback or link-local address) is
-   * refused `400 WEBHOOK_URL_INVALID` and nothing is issued. Part of the
-   * request: a retry must name the same URL.
+   * deliver to (not HTTPS, holding a username or password, or a private,
+   * loopback or link-local address) is refused `400 WEBHOOK_URL_INVALID` and
+   * nothing is issued. Part of the request: a retry must name the same URL.
    */
   readonly webhookUrl?: string;
 };
@@ -346,6 +346,7 @@ export class AccountsClient {
         path: `/accounts/${signupId}/keys`,
         method: 'POST',
         schema: IssueAnswerSchema,
+        answerHoldsSecret: true,
         body: payload,
         idempotencyKey,
         ...transportOverrides(rest),
@@ -386,6 +387,7 @@ export class AccountsClient {
       path: `/accounts/${signupId}/recover`,
       method: 'POST',
       schema: RecoverAnswerSchema,
+      answerHoldsSecret: true,
       body: payload,
       idempotencyKey,
       ...transportOverrides(rest),

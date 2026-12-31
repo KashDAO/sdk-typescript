@@ -20,6 +20,11 @@ export const ACCOUNT_KEY_SCOPES = Object.freeze([
   'auth:manage',
   'markets:write',
   'withdrawals:write',
+  'social:read',
+  'social:write',
+  'messages:read',
+  'messages:write',
+  'messages:transfer',
 ] as const);
 
 /** A scope for a key issued with the account secret. Open: a scope the API adds later is sent as given. */
@@ -30,7 +35,8 @@ export type AccountKeyScope = OpenEnum<(typeof ACCOUNT_KEY_SCOPES)[number]>;
  * markets and quote, read the portfolio, read and place trades, manage
  * webhooks. `markets:write`, `auth:manage` and `withdrawals:write` are issued
  * only when asked for; `withdrawals:write` (quote and request withdrawals of
- * the account's USDC) is never a default scope.
+ * the account's USDC) and the `social:*` and `messages:*` scopes are never
+ * default scopes.
  */
 export const AGENT_DEFAULT_KEY_SCOPES: readonly AccountKeyScope[] = Object.freeze([
   'markets:read',

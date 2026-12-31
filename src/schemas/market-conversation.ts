@@ -79,7 +79,6 @@ export const MarketContentRefusalReasonSchema = openEnum([
   'doxxing',
   'insider_information',
   'outcome_manipulation',
-  'profanity',
 ]);
 
 export type MarketContentRefusalReason = z.infer<typeof MarketContentRefusalReasonSchema>;

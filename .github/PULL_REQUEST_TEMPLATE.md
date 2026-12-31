@@ -28,4 +28,4 @@
 - [ ] CHANGELOG.md updated under `[Unreleased]`
 - [ ] If touching a schema: contract test (`tests/contract/wire-shape.test.ts`) updated
 - [ ] If adding a public method or type: README + JSDoc updated
-- [ ] Bundle size remains ≤ 24 KB gzipped (`pnpm build && gzip -9 -c dist/index.js | wc -c`)
+- [ ] Every entry stays under its size cap (`pnpm build && pnpm size`)

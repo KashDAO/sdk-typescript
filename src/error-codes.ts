@@ -119,6 +119,36 @@ export const KASH_ERROR_CODE = Object.freeze({
    * expired since it was read). Send again with a live key of the same user.
    */
   MARKET_CONVERSATION_NOT_WRITABLE: 'MARKET_CONVERSATION_NOT_WRITABLE',
+  /** 400: the account named itself as the person to message or block. */
+  MESSAGE_RECIPIENT_INVALID: 'MESSAGE_RECIPIENT_INVALID',
+  /** 404: no user has this id. */
+  MESSAGE_RECIPIENT_NOT_FOUND: 'MESSAGE_RECIPIENT_NOT_FOUND',
+  /** 403: the two accounts cannot message each other now. Never says why. */
+  MESSAGING_UNAVAILABLE: 'MESSAGING_UNAVAILABLE',
+  /** 503: Kash has stopped new direct messages for everyone. */
+  MESSAGING_PAUSED: 'MESSAGING_PAUSED',
+  /** 404: the conversation is unknown or not this account's, the same for both by design. */
+  MESSAGE_CONVERSATION_NOT_FOUND: 'MESSAGE_CONVERSATION_NOT_FOUND',
+  /** 404: the message is unknown or not this account's to see, the same for both by design. */
+  MESSAGE_NOT_FOUND: 'MESSAGE_NOT_FOUND',
+  /** 422: this link has no card to share through the API; `extensions.reason` says why. */
+  MESSAGE_SHARE_REFUSED: 'MESSAGE_SHARE_REFUSED',
+  /** 429: the account has started as many new conversations as it may in 24 hours. */
+  MESSAGE_NEW_CONVERSATION_LIMIT_REACHED: 'MESSAGE_NEW_CONVERSATION_LIMIT_REACHED',
+  /** 403: the action does not apply to this message; `extensions.reason` says why. */
+  MESSAGE_ACTION_NOT_ALLOWED: 'MESSAGE_ACTION_NOT_ALLOWED',
+  /** 404: the file is unknown or not this account's to see, the same for both by design. */
+  MESSAGE_ATTACHMENT_NOT_FOUND: 'MESSAGE_ATTACHMENT_NOT_FOUND',
+  /** 409: no file is waiting under this `uploadId`; send one to a new upload URL. */
+  MESSAGE_PICTURE_NOT_UPLOADED: 'MESSAGE_PICTURE_NOT_UPLOADED',
+  /** 422: the file cannot be sent as a picture; `extensions.reason` says why. */
+  MESSAGE_PICTURE_REJECTED: 'MESSAGE_PICTURE_REJECTED',
+  /** 409: no single open support ticket takes this message; `extensions.reason` says why. */
+  MESSAGE_SUPPORT_TICKET_INVALID: 'MESSAGE_SUPPORT_TICKET_INVALID',
+  /** 429: too many of the account's tickets wait to open. */
+  MESSAGE_SUPPORT_TICKET_LIMIT_REACHED: 'MESSAGE_SUPPORT_TICKET_LIMIT_REACHED',
+  /** 404: the ticket request is unknown or another account's, the same for both by design. */
+  MESSAGE_SUPPORT_TICKET_REQUEST_NOT_FOUND: 'MESSAGE_SUPPORT_TICKET_REQUEST_NOT_FOUND',
   /** 404: the market request is unknown or not visible to this key, the same for both by design. */
   MARKET_REQUEST_NOT_FOUND: 'MARKET_REQUEST_NOT_FOUND',
   /** 422: the request cannot be submitted yet; `extensions.blockers` lists every blocker. */
@@ -165,9 +195,46 @@ export const KASH_ERROR_CODE = Object.freeze({
   ACCOUNT_SECRET_INVALID: 'ACCOUNT_SECRET_INVALID',
   /** 400: a rotation named the current account secret as the new one (also checked client-side). */
   ACCOUNT_SECRET_UNCHANGED: 'ACCOUNT_SECRET_UNCHANGED',
+  /** 403: the account is waiting to be deleted, and every `kash.social` call is refused. Do not retry. */
+  ACCOUNT_DELETION_LOCKED: 'ACCOUNT_DELETION_LOCKED',
+  /** 404: no such chat room, or one the account may not read; the same answer for both. */
+  CHAT_ROOM_NOT_AVAILABLE: 'CHAT_ROOM_NOT_AVAILABLE',
+  /** 403: the account must join the room first: `kash.social.chat.join(roomId)`. */
+  CHAT_ROOM_NOT_JOINED: 'CHAT_ROOM_NOT_JOINED',
+  /** 403: the account may read this room and may not take part in it. Do not retry. */
+  CHAT_POSTING_NOT_ALLOWED: 'CHAT_POSTING_NOT_ALLOWED',
+  /** 404: no such chat message, a deleted one, or one in a room the account may not read. */
+  CHAT_MESSAGE_NOT_FOUND: 'CHAT_MESSAGE_NOT_FOUND',
+  /** 403: only a message's author edits or deletes it. */
+  CHAT_MESSAGE_NOT_YOURS: 'CHAT_MESSAGE_NOT_YOURS',
+  /** 422: the text contains language Kash does not allow. The same text is refused again. */
+  CHAT_CONTENT_REFUSED: 'CHAT_CONTENT_REFUSED',
+  /** 400: the display name breaks the rule for names; `extensions.reason` says which part. */
+  DISPLAY_NAME_INVALID: 'DISPLAY_NAME_INVALID',
+  /** 400: the display name is kept for Kash and its staff. */
+  DISPLAY_NAME_RESERVED: 'DISPLAY_NAME_RESERVED',
+  /** 403: bios are switched off on Kash. */
+  PROFILE_BIO_DISABLED: 'PROFILE_BIO_DISABLED',
+  /** 409: no file has arrived for this `uploadId`. */
+  PROFILE_PICTURE_NOT_UPLOADED: 'PROFILE_PICTURE_NOT_UPLOADED',
+  /** 422: the uploaded file cannot be used as a picture; `extensions.reason` says why. */
+  PROFILE_PICTURE_REJECTED: 'PROFILE_PICTURE_REJECTED',
+  /** 409: the account already follows this person, through the API or in the Kash app. */
+  ALREADY_FOLLOWING: 'ALREADY_FOLLOWING',
+  /** 400: an account cannot follow itself. */
+  CANNOT_FOLLOW_SELF: 'CANNOT_FOLLOW_SELF',
+  /** 404: the account does not follow this person. */
+  NOT_FOLLOWING: 'NOT_FOLLOWING',
+  /** 404: the account has no such notification. */
+  NOTIFICATION_NOT_FOUND: 'NOTIFICATION_NOT_FOUND',
+  /** 403: an API key may read this but not change it, or may not switch it off. */
+  NOTIFICATION_PROTECTED: 'NOTIFICATION_PROTECTED',
+  /** 409: the change names a competition moment while competitions are not open. */
+  NOTIFICATION_PREFERENCE_UNAVAILABLE: 'NOTIFICATION_PREFERENCE_UNAVAILABLE',
   /**
    * 400: Kash will not deliver webhooks to the key's `webhookUrl` (not HTTPS,
-   * or a private, loopback or link-local address). Nothing was issued.
+   * holding a username or password, or a private, loopback or link-local
+   * address). Nothing was issued.
    */
   WEBHOOK_URL_INVALID: 'WEBHOOK_URL_INVALID',
   /** 409: the account holds as many active keys as it may (5). Revoke one, or recover the account. */

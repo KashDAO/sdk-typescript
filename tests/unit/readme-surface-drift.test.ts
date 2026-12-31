@@ -49,14 +49,15 @@ type Reference = { readonly subclient: string; readonly method: string };
  * tokens — `kash.markets.list()` and `kash.markets.list` both extract
  * to `{markets, list}`. A nested namespace extracts with its path:
  * `kash.partnerAccounts.withdrawals.quote()` is
- * `{partnerAccounts, withdrawals.quote}`.
+ * `{partnerAccounts, withdrawals.quote}`, and
+ * `kash.social.messages.support.ticket()` is `{social, messages.support.ticket}`.
  */
 function extractReferences(text: string): readonly Reference[] {
   // Variable names commonly used in README examples for a KashClient
   // instance. Add new ones here if the README starts using them.
   const variableNames = ['kash', 'client', 'test', 'live', 'probe'];
   const pattern = new RegExp(
-    `\\b(?:${variableNames.join('|')})\\.([a-zA-Z_]+)\\.([a-zA-Z_]+(?:\\.[a-zA-Z_]+)?)\\b`,
+    `\\b(?:${variableNames.join('|')})\\.([a-zA-Z_]+)\\.([a-zA-Z_]+(?:\\.[a-zA-Z_]+){0,2})\\b`,
     'g'
   );
   const refs = new Map<string, Reference>();
@@ -81,6 +82,7 @@ const KNOWN_SUBCLIENTS = new Set([
   'redemptions',
   'marketConversations',
   'marketRequests',
+  'social',
 ]);
 
 /**
@@ -117,6 +119,8 @@ describe('packages/sdk/README.md ↔ KashClient surface drift', () => {
     // A nested reference is read with its full path, not cut at the namespace.
     expect(refKeys.has('partnerAccounts.withdrawals.create')).toBe(true);
     expect(refKeys.has('partnerAccounts.withdrawals')).toBe(false);
+    expect(refKeys.has('social.messages.support.openTicket')).toBe(true);
+    expect(refKeys.has('social.messages.support')).toBe(false);
   });
 
   it.each(Array.from(KNOWN_SUBCLIENTS).map((s) => [s] as const))(

@@ -56,7 +56,7 @@ export const TERMINAL_TRADE_STATUSES: readonly TradeStatus[] = [
 ] as const;
 
 /** The two trade sides: one list for the closed request schema and the open resource field. */
-const TRADE_SIDES = ['buy', 'sell'] as const;
+export const TRADE_SIDES = ['buy', 'sell'] as const;
 
 /** A trade side in a request body: closed, so a typo fails client-side. */
 export const TradeSideSchema = z.enum(TRADE_SIDES);
@@ -124,7 +124,7 @@ export const CreateTradeBodySchema = z
           .string()
           .regex(
             /^(?:[1-9][0-9]{0,17}|10{18})$/,
-            'Minimum sell price must be positive and at most one USDC per share'
+            'minPriceWad must be a whole number from 1 to 1000000000000000000'
           ),
       })
       .strict()

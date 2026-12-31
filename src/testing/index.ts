@@ -128,6 +128,7 @@ import {
   type MockWithdrawals,
   type MockWithdrawalsOverrides,
 } from './money.js';
+import { createMockSocial, type MockSocial, type MockSocialOverrides } from './social.js';
 
 import type { HealthCheckResult } from '../client.js';
 import type { AccountClient, ListAccountParams } from '../clients/account.js';
@@ -389,6 +390,7 @@ export type MockKashClientOverrides = {
   readonly partnerAccounts?: MockPartnerAccountsOverrides;
   readonly marketConversations?: MockMarketConversationsOverrides;
   readonly marketRequests?: MockMarketRequestsOverrides;
+  readonly social?: MockSocialOverrides;
   readonly healthCheck?: () => HealthCheckResult | Promise<HealthCheckResult>;
 };
 
@@ -438,6 +440,7 @@ export type MockKashClient = {
   };
   readonly marketConversations: MockMarketConversations;
   readonly marketRequests: MockMarketRequests;
+  readonly social: MockSocial;
   healthCheck(): Promise<HealthCheckResult>;
 };
 
@@ -635,6 +638,7 @@ export function createMockKashClient(overrides: MockKashClientOverrides = {}): M
       },
     },
     accounts: createMockAccounts(ac),
+    social: createMockSocial(overrides.social ?? {}),
     traces: {
       get: async (correlationId: string, opts?: AccountRequestOverrides) => {
         checkOptions(opts);
@@ -894,6 +898,7 @@ export type { MockAccountsOverrides } from './accounts.js';
 export type { MockDepositsOverrides, MockWithdrawalsOverrides } from './money.js';
 export type { MockMarketRequestsOverrides } from './market-requests.js';
 export type { MockListResult, MockPageShape } from './mock-support.js';
+export type { MockSocialOverrides } from './social.js';
 
 export { generateTestWebhookSignature } from './webhook-signature.js';
 export type { GenerateTestWebhookSignatureInput } from './webhook-signature.js';

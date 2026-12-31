@@ -116,7 +116,7 @@ describe('TradesClient', () => {
         ...body,
         exactShareSell: { ...body.exactShareSell, minPriceWad: '1000000000000000001' },
       })
-    ).rejects.toThrow('Minimum sell price must be positive and at most one USDC per share');
+    ).rejects.toThrow('minPriceWad must be a whole number from 1 to 1000000000000000000');
     expect(fetchSpy).not.toHaveBeenCalled();
 
     const boundaryOrder = {

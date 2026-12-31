@@ -62,6 +62,19 @@ describe('constructEvent result', () => {
         expectTypeOf(event.data.keyPrefix).toEqualTypeOf<string | null>();
         expectTypeOf(event.data.occurredAt).toBeString();
         break;
+      case 'dm.message.received':
+        expectTypeOf(event.data.messageId).toBeString();
+        break;
+      case 'notification.created':
+        expectTypeOf(event.data.notificationId).toBeString();
+        break;
+      case 'chat.reply.received':
+        expectTypeOf(event.data.replyToMessageId).toBeString();
+        break;
+      case 'transfer.received':
+        // Absent until the gift is opened.
+        expectTypeOf(event.data.amountAtomic).toEqualTypeOf<string | undefined>();
+        break;
       case 'position.claimable':
         expectTypeOf(event.data.accountId).toEqualTypeOf<string | undefined>();
         // Both account ids or neither: narrowing on one gives the other.

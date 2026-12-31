@@ -158,6 +158,7 @@ export class WebhooksClient {
       path: '/auth/api-keys/me/webhook-secret/rotate',
       method: 'POST',
       schema: RotateWebhookSecretResponseSchema,
+      answerHoldsSecret: true,
       body: {},
       ...transportOverrides(opts),
     });

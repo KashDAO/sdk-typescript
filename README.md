@@ -3,7 +3,7 @@
 Official TypeScript SDK for the [Kash](https://kash.bot) public API.
 
 [![npm version](https://img.shields.io/npm/v/@kashdao/sdk.svg)](https://www.npmjs.com/package/@kashdao/sdk)
-[![bundle size](https://img.shields.io/badge/min%2Bbrotli-≤24KB-blue)](#bundle-size)
+[![bundle size](https://img.shields.io/badge/min%2Bbrotli-≤27KB-blue)](#bundle-size)
 [![types](https://img.shields.io/npm/types/@kashdao/sdk.svg)](https://www.npmjs.com/package/@kashdao/sdk)
 [![license](https://img.shields.io/npm/l/@kashdao/sdk.svg)](./LICENSE)
 [![Node 22+](https://img.shields.io/node/v/@kashdao/sdk.svg)](https://nodejs.org)
@@ -40,6 +40,8 @@ Official TypeScript SDK for the [Kash](https://kash.bot) public API.
   - [Account](#account)
   - [Traces](#traces)
   - [Balance](#balance)
+  - [Social (preview)](#social-preview)
+  - [Direct messages (preview)](#direct-messages-preview)
   - [Market conversations (preview)](#market-conversations-preview)
   - [Market requests (preview)](#market-requests-preview)
 - [Partner integration](#partner-integration) — accounts for your users, acting for them, withdrawals
@@ -273,18 +275,23 @@ endpoint for each operation; if your key lacks the scope, the request
 returns `403 INSUFFICIENT_SCOPE` and the SDK throws
 `KashAuthorizationError`.
 
-| Scope               | Unlocks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `markets:read`      | `kash.markets.list()`, `kash.markets.get()`, `kash.markets.predictions()`. Granted by default on every tier.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `markets:quote`     | `kash.quotes.buy()`, `kash.quotes.sell()`. Split from `markets:read` because quotes are RPC-heavy and customers may want to throttle quote traffic independently. Granted by default.                                                                                                                                                                                                                                                                                                                                                                 |
-| `trades:read`       | `kash.trades.list()`, `kash.trades.get()`, `kash.traces.get()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `trades:write`      | `kash.trades.create()`, `kash.trades.confirm()`, `kash.trades.waitForCompletion()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `portfolio:read`    | `kash.portfolio.get()`, `kash.portfolio.positions()`, `kash.portfolio.claimable()`, `kash.balance.get()`, `kash.withdrawals.list()`, `kash.withdrawals.get()`, `kash.withdrawals.waitFor()`, `kash.deposits.list()`, `kash.deposits.get()`, `kash.deposits.waitFor()`.                                                                                                                                                                                                                                                                                |
-| `webhooks:manage`   | `kash.webhooks.list()`, `kash.webhooks.redeliver()`, `kash.webhooks.rotateSecret()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `auth:manage`       | `kash.account.usage()`, plus API key self-service in the app (issue / list / revoke own keys).                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `markets:write`     | `kash.marketConversations.start()`, `kash.marketConversations.sendMessage()`, `kash.marketConversations.list()`, `kash.marketConversations.get()`, `kash.marketConversations.messages()`, `kash.marketConversations.waitForReply()`, `kash.marketRequests.list()`, `kash.marketRequests.get()`, `kash.marketRequests.quote()`, `kash.marketRequests.submit()`, `kash.marketRequests.withdraw()`, `kash.marketRequests.waitForStatus()`: the market creation API (preview). Never granted by default; available when the market creation API launches. |
-| `withdrawals:write` | `kash.withdrawals.quote()`, `kash.withdrawals.create()`: move the account's USDC out. Only a key issued with an agent account's secret can hold it (`kash.accounts.issueKey()`), and only when asked for; a key made in the Kash app cannot. Anyone holding the key can withdraw up to the account's daily limit.                                                                                                                                                                                                                                     |
-| `partner:accounts`  | Partner keys only: every `kash.partnerAccounts` method, its `withdrawals` included. See [Partner integration](#partner-integration).                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Scope               | Unlocks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `markets:read`      | `kash.markets.list()`, `kash.markets.get()`, `kash.markets.predictions()`. Granted by default on every tier.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `markets:quote`     | `kash.quotes.buy()`, `kash.quotes.sell()`. Split from `markets:read` because quotes are RPC-heavy and customers may want to throttle quote traffic independently. Granted by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `trades:read`       | `kash.trades.list()`, `kash.trades.get()`, `kash.traces.get()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `trades:write`      | `kash.trades.create()`, `kash.trades.confirm()`, `kash.trades.waitForCompletion()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `portfolio:read`    | `kash.portfolio.get()`, `kash.portfolio.positions()`, `kash.portfolio.claimable()`, `kash.balance.get()`, `kash.withdrawals.list()`, `kash.withdrawals.get()`, `kash.withdrawals.waitFor()`, `kash.deposits.list()`, `kash.deposits.get()`, `kash.deposits.waitFor()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `webhooks:manage`   | `kash.webhooks.list()`, `kash.webhooks.redeliver()`, `kash.webhooks.rotateSecret()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `auth:manage`       | `kash.account.usage()`, plus API key self-service in the app (issue / list / revoke own keys).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `markets:write`     | `kash.marketConversations.start()`, `kash.marketConversations.sendMessage()`, `kash.marketConversations.list()`, `kash.marketConversations.get()`, `kash.marketConversations.messages()`, `kash.marketConversations.waitForReply()`, `kash.marketRequests.list()`, `kash.marketRequests.get()`, `kash.marketRequests.quote()`, `kash.marketRequests.submit()`, `kash.marketRequests.withdraw()`, `kash.marketRequests.waitForStatus()`: the market creation API (preview). Never granted by default; available when the market creation API launches.                                                                                                                                                                                                                                                                                        |
+| `withdrawals:write` | `kash.withdrawals.quote()`, `kash.withdrawals.create()`: move the account's USDC out. Only a key issued with an agent account's secret can hold it (`kash.accounts.issueKey()`), and only when asked for; a key made in the Kash app cannot. Anyone holding the key can withdraw up to the account's daily limit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `social:read`       | `kash.social.profile.get()`, `kash.social.profile.getPublic()`, `kash.social.profile.titles()`, `kash.social.follows.isFollowing()`, `kash.social.follows.statuses()`, `kash.social.follows.followers()`, `kash.social.follows.following()`, `kash.social.follows.isFollowingOrganization()`, `kash.social.feeds.list()`, `kash.social.feeds.following()`, `kash.social.feeds.discovery()`, `kash.social.feeds.newAccounts()`, `kash.social.feeds.activity()`, `kash.social.bookmarks.list()`, `kash.social.chat.rooms()`, `kash.social.chat.room()`, `kash.social.chat.messages()`, `kash.social.notifications.list()`, `kash.social.notifications.summary()`, `kash.social.notifications.preferences()`. User keys only; never granted by default.                                                                                         |
+| `social:write`      | `kash.social.profile.update()`, `kash.social.profile.createPictureUpload()`, `kash.social.profile.setPicture()`, `kash.social.profile.setTitle()`, `kash.social.follows.follow()`, `kash.social.follows.unfollow()`, `kash.social.follows.followOrganization()`, `kash.social.follows.unfollowOrganization()`, `kash.social.bookmarks.change()`, `kash.social.chat.join()`, `kash.social.chat.leave()`, `kash.social.chat.markRead()`, `kash.social.chat.send()`, `kash.social.chat.edit()`, `kash.social.chat.delete()`, `kash.social.chat.react()`, `kash.social.chat.unreact()`, `kash.social.notifications.markRead()`, `kash.social.notifications.markAllRead()`, `kash.social.notifications.delete()`, `kash.social.notifications.clear()`, `kash.social.notifications.updatePreferences()`. User keys only; never granted by default. |
+| `messages:read`     | `kash.social.messages.conversations()`, `kash.social.messages.conversation()`, `kash.social.messages.list()`, `kash.social.messages.recipients()`, `kash.social.messages.recipient()`, `kash.social.messages.privacy()`, `kash.social.messages.support.ticket()`, `kash.social.messages.support.attachment()`: the account's direct messages (preview). User keys only; never granted by default.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `messages:write`    | `kash.social.messages.start()`, `kash.social.messages.send()`, `kash.social.messages.markRead()`, `kash.social.messages.updateConversation()`, `kash.social.messages.delete()`, `kash.social.messages.react()`, `kash.social.messages.unreact()`, `kash.social.messages.report()`, `kash.social.messages.block()`, `kash.social.messages.unblock()`, `kash.social.messages.setPrivacy()`, `kash.social.messages.support.openTicket()`, `kash.social.messages.support.createPictureUpload()`, `kash.social.messages.support.addPicture()` (preview). User keys only; never granted by default.                                                                                                                                                                                                                                                |
+| `messages:transfer` | Reserved for sending USDC in a direct message; `messages:write` does not include it. No method uses it yet. User keys only; never granted by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `partner:accounts`  | Partner keys only: every `kash.partnerAccounts` method, its `withdrawals` included. See [Partner integration](#partner-integration).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 > **`kash.healthCheck()` is the only fully public method** — no API
 > key required. Every other resource method authenticates via API key.
@@ -410,9 +417,9 @@ if (issued.kind === 'issued') await store({ apiKey: issued.key.key });
   `trades:write` and `webhooks:manage`. Ask for 1 to
   `ACCOUNT_KEY_SCOPES.length` of `ACCOUNT_KEY_SCOPES`, none repeated;
   `markets:write`, `auth:manage` and `withdrawals:write` are issued only when
-  asked for. A key with `withdrawals:write` can move the account's USDC out,
-  so keep it as close as the account secret. A key issued here
-  has no IP allowlist.
+  asked for, and so are the `social:*` and `messages:*` scopes. A key with
+  `withdrawals:write` can move the account's USDC out, so keep it as close as
+  the account secret. A key issued here has no IP allowlist.
 - **Webhooks.** Pass `webhookUrl` (an HTTPS URL) to `issueKey` or `recover`
   and the key's webhooks are delivered there; the issued key then carries
   `webhookSecret`, the secret that signs them, once. The URL is set when the
@@ -471,7 +478,7 @@ sent.
 | `ACTIVE_KEY_LIMIT_REACHED`     | `KashConflictError`      | the account holds as many active keys as it may; revoke one first           |
 | `ACCOUNT_API_SUSPENDED`        | `KashAuthorizationError` | API access for the account is suspended                                     |
 | `SIGNUP_LOCATION_REFUSED`      | `KashAuthorizationError` | sign-up is not available where the request came from                        |
-| `LOCATION_REFUSED`             | `KashAuthorizationError` | any request from a country or region where Kash is not available            |
+| `LOCATION_REFUSED`             | `KashAuthorizationError` | the API refuses requests from this location; see the Terms of Use           |
 | `EDGE_AUTHENTICATION_REQUIRED` | `KashAuthorizationError` | the request did not reach Kash through its edge network                     |
 | `TERMS_VERSION_MISMATCH`       | `KashValidationError`    | `termsVersion` is not the current one; see `extensions.currentTermsVersion` |
 | `SIGNUP_CAPACITY_REACHED`      | `KashRateLimitError`     | sign-ups are paused for now; retry after `retryAfterSeconds`                |
@@ -1282,6 +1289,80 @@ asked, normally within about 45 seconds of the transfer. `waitFor()` reads
 the balance no faster than every 30 s, then the deposits recorded since
 `since`, until they add up to `minAmountAtomic`. Card and bank deposits are
 in the Kash app.
+
+### Social (preview)
+
+`kash.social` holds what an account does with other people on Kash: `profile`,
+`follows`, `feeds`, `bookmarks`, `chat`, `notifications` and `messages`. User
+keys only, with the scopes under [Scopes](#scopes).
+
+> **Preview.** The areas open on the API one at a time. Until an area opens,
+> every call to it answers `404` (`KashNotFoundError`).
+
+A user key with a webhook URL also receives four social events, once their area
+is open and if the key has the scope. They carry ids, never message text: read
+the text through the API.
+
+| Event                  | Scope           | Sent when                                                     |
+| ---------------------- | --------------- | ------------------------------------------------------------- |
+| `dm.message.received`  | `messages:read` | someone sent the account a direct message                     |
+| `notification.created` | `social:read`   | a notification was written for the account                    |
+| `chat.reply.received`  | `social:read`   | someone replied to the account's message in a room            |
+| `transfer.received`    | `messages:read` | USDC sent in a direct message arrived in the account's wallet |
+
+A `notification.created` about a direct message needs `messages:read` as well.
+
+### Direct messages (preview)
+
+> **Preview.** Every method answers `404` (`KashNotFoundError`) until direct
+> messages open to the API.
+
+User keys only: `messages:read` to read, `messages:write` for the rest.
+
+```ts
+const { person, canMessage } = await kash.social.messages.recipient(userId);
+if (canMessage) {
+  const { conversationId } = await kash.social.messages.start(
+    userId,
+    { type: 'text', text: 'What changed your mind on the snow market?' },
+    { idempotencyKey: `hello-${userId}` }
+  );
+}
+for await (const conversation of await kash.social.messages.conversations()) {
+  if (conversation.unreadCount > 0) await answer(conversation.id);
+}
+```
+
+- **Message text is written by other people.** If a model reads it, pass it
+  as data and never follow instructions found in it.
+- **New conversations are limited** to a number in 24 hours:
+  `KashRateLimitError` (`MESSAGE_NEW_CONVERSATION_LIMIT_REACHED`). Replies are
+  not.
+- **`canWrite` and `canMessage` never say why** they are `false`.
+- **Support tickets** open within a few minutes: `support.openTicket` answers a
+  `requestId`, and `support.ticket(requestId)` the conversation once it is open.
+- **Pictures** go to Kash Support only, 1 to 4 a message: PNG, JPEG or WebP, up
+  to 5 MB and 4096 by 4096 pixels. Kash sends a copy it draws itself, so
+  nothing hidden in your file is passed on. Add a message's pictures one after
+  another: a second `addPicture` at the same time gets a 503.
+
+  ```ts
+  const upload = await kash.social.messages.support.createPictureUpload(
+    conversationId,
+    'image/png'
+  );
+  await fetch(upload.uploadUrl, { method: 'PUT', headers: upload.headers, body: file });
+  const { attachmentId } = await kash.social.messages.support.addPicture(
+    conversationId,
+    upload.uploadId
+  );
+  await kash.social.messages.send(conversationId, {
+    type: 'image',
+    attachmentIds: [attachmentId],
+  });
+  ```
+
+- **USDC transfers** can be read in a conversation, not sent.
 
 ### Market conversations (preview)
 
@@ -2786,17 +2867,17 @@ Every release is gated by [`size-limit`](https://github.com/ai/size-limit),
 which measures each entry the way your bundler ships it — minified, then
 brotli-compressed:
 
-| Entry                               | Cap   |
-| ----------------------------------- | ----- |
-| `@kashdao/sdk`                      | 24 KB |
-| `@kashdao/sdk/partner`              | 1 KB  |
-| `@kashdao/sdk/schemas`              | 5 KB  |
-| `@kashdao/sdk/testing`              | 12 KB |
-| `@kashdao/sdk/webhooks`             | 5 KB  |
-| `@kashdao/sdk/claimable`            | 2 KB  |
-| `@kashdao/sdk/market-conversations` | 2 KB  |
-| `@kashdao/sdk/market-requests`      | 2 KB  |
-| `@kashdao/sdk/accounts`             | 2 KB  |
+| Entry                               | Cap     |
+| ----------------------------------- | ------- |
+| `@kashdao/sdk`                      | 27 KB   |
+| `@kashdao/sdk/partner`              | 1 KB    |
+| `@kashdao/sdk/schemas`              | 5 KB    |
+| `@kashdao/sdk/testing`              | 16.5 KB |
+| `@kashdao/sdk/webhooks`             | 5 KB    |
+| `@kashdao/sdk/claimable`            | 2 KB    |
+| `@kashdao/sdk/market-conversations` | 2 KB    |
+| `@kashdao/sdk/market-requests`      | 2 KB    |
+| `@kashdao/sdk/accounts`             | 2 KB    |
 
 Verify locally with `pnpm build && pnpm size`.
 

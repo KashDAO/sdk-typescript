@@ -445,6 +445,57 @@ export type SecurityEventPayload = z.infer<typeof SecurityEventPayloadSchema>;
 export type SecurityEventAction = SecurityEventPayload['action'];
 
 // -----------------------------------------------------------------
+// The social webhooks: user keys only. They carry ids, never message text:
+// read the text through the API, with the scope that allows it.
+// -----------------------------------------------------------------
+
+/** `dm.message.received`: someone sent the account a direct message. */
+export const DmMessageReceivedPayloadSchema = z.object({
+  messageId: z.guid(),
+  conversationId: z.guid(),
+  senderUserId: z.guid(),
+  /** Open: a type added on the server parses as its string. */
+  messageType: openEnum(['text', 'gif', 'market', 'transfer', 'system']),
+  sentAt: partnerTimestampSchema,
+});
+
+export type DmMessageReceivedPayload = z.infer<typeof DmMessageReceivedPayloadSchema>;
+
+/** `notification.created`: a notification was written for the account. */
+export const NotificationCreatedPayloadSchema = z.object({
+  notificationId: z.guid(),
+  notificationType: z.string().min(1),
+  createdAt: partnerTimestampSchema,
+});
+
+export type NotificationCreatedPayload = z.infer<typeof NotificationCreatedPayloadSchema>;
+
+/** `chat.reply.received`: someone replied to the account's message in a chat room. */
+export const ChatReplyReceivedPayloadSchema = z.object({
+  messageId: z.guid(),
+  /** The room, e.g. `"market-<market id>"`. */
+  roomId: z.string().min(1),
+  /** The account's own message. */
+  replyToMessageId: z.guid(),
+  senderUserId: z.guid(),
+  sentAt: partnerTimestampSchema,
+});
+
+export type ChatReplyReceivedPayload = z.infer<typeof ChatReplyReceivedPayloadSchema>;
+
+/** `transfer.received`: USDC sent in a direct message arrived in the account's wallet. */
+export const TransferReceivedPayloadSchema = z.object({
+  transferId: z.guid(),
+  conversationId: z.guid(),
+  senderUserId: z.guid(),
+  /** What arrived, in USDC atomic units. Absent until the gift is opened. */
+  amountAtomic: atomicAmountSchema.optional(),
+  settledAt: partnerTimestampSchema,
+});
+
+export type TransferReceivedPayload = z.infer<typeof TransferReceivedPayloadSchema>;
+
+// -----------------------------------------------------------------
 // `payout.completed` and `position.claimable`: like the trade events, any key
 // receives them, in one of two shapes: a partner key's names the account by
 // BOTH `accountId` and `externalId`, a user key's (its own user) by NEITHER.
@@ -577,6 +628,10 @@ export const WebhookEventSchema = z.discriminatedUnion('type', [
   envelope('payout.completed', PayoutCompletedPayloadSchema),
   envelope('position.claimable', PositionClaimablePayloadSchema),
   envelope('security.event', SecurityEventPayloadSchema),
+  envelope('dm.message.received', DmMessageReceivedPayloadSchema),
+  envelope('notification.created', NotificationCreatedPayloadSchema),
+  envelope('chat.reply.received', ChatReplyReceivedPayloadSchema),
+  envelope('transfer.received', TransferReceivedPayloadSchema),
 ]);
 
 /**

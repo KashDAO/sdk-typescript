@@ -71,7 +71,6 @@ export {
   classifyHttpError,
 } from './errors.js';
 export type {
-  ClassifyHttpErrorInput,
   KashConfigurationErrorInit,
   KashConfigurationIssue,
   KashErrorContext,

@@ -33,7 +33,6 @@ import {
   KashConfigurationError,
   KashError,
   KashNetworkError,
-  KashRateLimitError,
   KashServerError,
   KashTimeoutError,
   KashValidationError,
@@ -49,6 +48,7 @@ import {
 } from './idempotency-key.js';
 import { parseProblemDetails } from './problem-details.js';
 import { conditionalCacheKey, sanitizeCustomHeaders } from './request-headers.js';
+import { nowMs, RequestHooks } from './request-hooks.js';
 import { validateUuid } from './request-options.js';
 import { isDefiniteRefusal, recordWriteOutcome } from './request-outcome.js';
 import {
@@ -107,6 +107,11 @@ export type RequestOptions<T> = {
    * the routes that take no key: agent sign-up and the account-secret routes.
    */
   readonly credentials?: 'api-key' | 'none';
+  /**
+   * The answer carries a value returned only once: an API key or a webhook
+   * signing secret. A body that does not parse is then left out of the error.
+   */
+  readonly answerHoldsSecret?: boolean;
 };
 
 /**
@@ -145,7 +150,7 @@ export class KashHttpClient {
   private readonly retryMaxDelayMs: number;
   private readonly retryAfterMaxMs: number;
   private readonly fetchImpl: FetchLike;
-  private readonly hooks: KashClientHooks;
+  private readonly hooks: RequestHooks;
   private readonly customHeaders: Readonly<Record<string, string>>;
   readonly apiVersion: string;
   /** `null` when `conditionalRequests` is off. */
@@ -166,7 +171,7 @@ export class KashHttpClient {
     this.retryMaxDelayMs = config.retryMaxDelayMs;
     this.retryAfterMaxMs = config.retryAfterMaxMs;
     this.apiVersion = config.apiVersion;
-    this.hooks = config.hooks ?? {};
+    this.hooks = new RequestHooks(config.hooks ?? {});
     this.customHeaders = sanitizeCustomHeaders(config.headers);
     this.conditionalCache = config.conditionalRequests
       ? new ConditionalCache(config.conditionalCacheMaxEntries)
@@ -302,7 +307,7 @@ export class KashHttpClient {
       }
 
       const startedAt = nowMs();
-      this.fireRequest(opts, url, attempt);
+      this.hooks.fireRequest(opts, url, attempt);
 
       try {
         const result = await this.attempt<T>(
@@ -313,9 +318,9 @@ export class KashHttpClient {
           opts.signal,
           conditionalKey,
           remembered,
-          sendsApiKey
+          { sendsApiKey, answerHoldsSecret: opts.answerHoldsSecret === true }
         );
-        this.fireResponse(
+        this.hooks.fireResponse(
           opts,
           url,
           attempt,
@@ -340,7 +345,7 @@ export class KashHttpClient {
         const decorated = fail(wrapped);
         lastErr = decorated;
         const durationMs = nowMs() - startedAt;
-        this.fireResponse(
+        this.hooks.fireResponse(
           opts,
           url,
           attempt,
@@ -356,7 +361,7 @@ export class KashHttpClient {
 
         // Caller-driven aborts and other non-retryables stop here.
         if (!isRetryableFor(decorated, opts.idempotencyKey) || attempt >= maxRetries) {
-          this.fireError(opts, url, attempt, decorated, durationMs);
+          this.hooks.fireError(opts, url, attempt, decorated, durationMs);
           throw decorated;
         }
 
@@ -372,7 +377,7 @@ export class KashHttpClient {
           this.retryAfterMaxMs
         );
         if (delay === RETRY_AFTER_EXCEEDS_CAP) {
-          this.fireError(opts, url, attempt, decorated, durationMs);
+          this.hooks.fireError(opts, url, attempt, decorated, durationMs);
           throw decorated;
         }
         // Never retry an in-progress claim at or after the cutoff: from the
@@ -382,11 +387,11 @@ export class KashHttpClient {
           decorated.code === 'IDEMPOTENCY_REQUEST_IN_PROGRESS' &&
           Date.now() + delay - callStartedAt >= IN_PROGRESS_RETRY_CUTOFF_MS
         ) {
-          this.fireError(opts, url, attempt, decorated, durationMs);
+          this.hooks.fireError(opts, url, attempt, decorated, durationMs);
           throw decorated;
         }
 
-        this.fireRetry(opts, url, attempt, decorated, delay);
+        this.hooks.fireRetry(opts, url, attempt, decorated, delay);
 
         // Sleep is interruptible — if the caller aborts during the
         // backoff, we surface the abort instead of continuing. The
@@ -399,7 +404,7 @@ export class KashHttpClient {
         } catch (sleepErr) {
           if (sleepErr instanceof KashAbortedError) {
             const decoratedAbort = fail(sleepErr);
-            this.fireError(opts, url, attempt, decoratedAbort, nowMs() - startedAt);
+            this.hooks.fireError(opts, url, attempt, decoratedAbort, nowMs() - startedAt);
             throw decoratedAbort;
           }
           throw sleepErr;
@@ -436,83 +441,6 @@ export class KashHttpClient {
     return err;
   }
 
-  private fireRequest(opts: RequestOptions<unknown>, url: string, attempt: number): void {
-    if (!this.hooks.onRequest) return;
-    safeFire(this.hooks.onRequest, {
-      method: opts.method,
-      url,
-      attempt: attempt + 1,
-      idempotencyKey: opts.idempotencyKey,
-    });
-  }
-
-  private fireResponse(
-    opts: RequestOptions<unknown>,
-    url: string,
-    attempt: number,
-    status: number | undefined,
-    startedAt: number,
-    requestId: string | undefined,
-    rateLimit: RateLimitState | null,
-    apiVersion: string | undefined,
-    idempotentReplay: boolean,
-    deprecation: ReturnType<typeof parseDeprecationHeaders>,
-    notModified: boolean
-  ): void {
-    if (!this.hooks.onResponse) return;
-    safeFire(this.hooks.onResponse, {
-      method: opts.method,
-      url,
-      attempt: attempt + 1,
-      idempotencyKey: opts.idempotencyKey,
-      status: status ?? 0,
-      durationMs: nowMs() - startedAt,
-      requestId,
-      rateLimit,
-      apiVersion,
-      idempotentReplay,
-      deprecation,
-      notModified,
-    });
-  }
-
-  private fireRetry(
-    opts: RequestOptions<unknown>,
-    url: string,
-    attempt: number,
-    err: KashError,
-    delayMs: number
-  ): void {
-    if (!this.hooks.onRetry) return;
-    safeFire(this.hooks.onRetry, {
-      method: opts.method,
-      url,
-      attempt: attempt + 1,
-      idempotencyKey: opts.idempotencyKey,
-      reason: retryReason(err),
-      delayMs,
-    });
-  }
-
-  private fireError(
-    opts: RequestOptions<unknown>,
-    url: string,
-    attempt: number,
-    err: KashError,
-    durationMs: number
-  ): void {
-    if (!this.hooks.onError) return;
-    safeFire(this.hooks.onError, {
-      method: opts.method,
-      url,
-      attempt: attempt + 1,
-      idempotencyKey: opts.idempotencyKey,
-      status: err.statusCode,
-      code: err.code,
-      durationMs,
-    });
-  }
-
   private async attempt<T>(
     url: string,
     init: RequestInit,
@@ -521,7 +449,7 @@ export class KashHttpClient {
     callerSignal: AbortSignal | undefined,
     conditionalKey: string | undefined,
     remembered: ConditionalCacheEntry | undefined,
-    sendsApiKey: boolean
+    call: { readonly sendsApiKey: boolean; readonly answerHoldsSecret: boolean }
   ): Promise<AttemptResult<T>> {
     const controller = new AbortController();
     const timeoutHandle = setTimeout(() => controller.abort(new TimeoutSentinel()), timeoutMs);
@@ -549,7 +477,7 @@ export class KashHttpClient {
     try {
       const response = await this.send(url, init, controller, timeoutMs, callerSignal);
       return await this.readResponse<T>(response, schema, conditionalKey, remembered, {
-        sendsApiKey,
+        ...call,
         interrupted: (cause) => interruption(cause, controller, timeoutMs, callerSignal),
       });
     } finally {
@@ -586,6 +514,7 @@ export class KashHttpClient {
     remembered: ConditionalCacheEntry | undefined,
     call: {
       readonly sendsApiKey: boolean;
+      readonly answerHoldsSecret: boolean;
       /** The timeout or caller abort that cut the body off, if one did. */
       readonly interrupted: (cause: unknown) => KashError | undefined;
     }
@@ -662,7 +591,8 @@ export class KashHttpClient {
       throw new KashValidationError('Response body is not valid JSON.', {
         code: 'SDK_PARSE',
         statusCode: response.status,
-        cause: err,
+        // The parser's message quotes the body.
+        ...(call.answerHoldsSecret ? {} : { cause: err }),
       });
     }
 
@@ -898,42 +828,11 @@ function isRetryableFor(err: KashError, idempotencyKey: string | undefined): boo
   return idempotencyKey !== undefined && err.code === 'IDEMPOTENCY_REQUEST_IN_PROGRESS';
 }
 
-function retryReason(err: KashError): RetryHookEvent['reason'] {
-  if (err.code === 'IDEMPOTENCY_REQUEST_IN_PROGRESS') return 'idempotency_in_progress';
-  if (err instanceof KashRateLimitError) return 'rate_limit';
-  if (err instanceof KashTimeoutError) return 'timeout';
-  if (err instanceof KashNetworkError) return 'network';
-  return 'server_error';
-}
-
 function formatZodIssue(error: z.ZodError): string {
   const issue = error.issues[0];
   if (!issue) return error.message;
   const path = issue.path.length > 0 ? joinIssuePath(issue.path) : '(root)';
   return `${path}: ${issue.message}`;
-}
-
-/**
- * `performance.now()` when available, otherwise `Date.now()`. The
- * relative measurements we use (request duration) work either way.
- */
-function nowMs(): number {
-  const perf = (globalThis as { performance?: { now: () => number } }).performance;
-  return perf?.now ? perf.now() : Date.now();
-}
-
-/**
- * Run a hook handler without ever letting it bubble out — the SDK
- * must not crash because the consumer's logger threw. Errors thrown
- * by hooks are intentionally swallowed; instrumentation should never
- * break the request path.
- */
-function safeFire<E>(handler: (event: E) => void, event: E): void {
-  try {
-    handler(event);
-  } catch {
-    // Intentional swallow. See the doc comment.
-  }
 }
 
 export type {

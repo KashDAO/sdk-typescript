@@ -73,8 +73,8 @@ export const WEBHOOK_URL_MAX_LENGTH = 2_048;
 /**
  * Check a key's `webhookUrl` client-side: an absolute URL of at most
  * {@link WEBHOOK_URL_MAX_LENGTH} characters. Whether Kash delivers to it
- * (HTTPS, an allowed port, no private, loopback or link-local address) is
- * the API's check (`400 WEBHOOK_URL_INVALID`, nothing written): a local API
+ * (HTTPS, an allowed port, no username or password, no private, loopback or
+ * link-local address) is the API's check (`400 WEBHOOK_URL_INVALID`, nothing written): a local API
  * also accepts `http:`, so the SDK leaves the scheme to the API it calls.
  */
 export function checkWebhookUrl(label: string, url: unknown): void {

@@ -34,6 +34,7 @@ import { PartnerAccountsClient } from './clients/partner-accounts.js';
 import { PortfolioClient } from './clients/portfolio.js';
 import { QuotesClient } from './clients/quotes.js';
 import { RedemptionsClient } from './clients/redemptions.js';
+import { SocialClient } from './clients/social.js';
 import { TracesClient } from './clients/traces.js';
 import { TradesClient } from './clients/trades.js';
 import { WebhooksClient } from './clients/webhooks.js';
@@ -55,6 +56,26 @@ import { openEnum } from './schemas/_open-enum.js';
  * Keyed by that config object, so it is invisible to every other caller.
  */
 const INHERITED_BASE_URL_SOURCE = new WeakMap<KashClientConfigInput, BaseUrlSource>();
+
+/**
+ * How a client reaches the API: its transport, and how `baseUrl` was chosen,
+ * which {@link KashClient.withConfig} carries over unless it sets `baseUrl`.
+ */
+type Connection = { readonly http: KashHttpClient; readonly baseUrlSource: BaseUrlSource };
+
+/** Each client's connection, by the frozen config it exposes: private, and not a member. */
+const CONNECTIONS = new WeakMap<Readonly<KashClientConfig>, Connection>();
+
+function connectionOf(client: KashClient): Connection {
+  const connection = CONNECTIONS.get(client.config);
+  if (connection === undefined) {
+    throw new KashConfigurationError('This config object does not belong to a KashClient.', {
+      code: 'SDK_CONFIGURATION_INVALID',
+      issues: [],
+    });
+  }
+  return connection;
+}
 
 const healthCheckResponseSchema = z.object({
   // Open: a new status must not turn a healthy answer into `ok: false`.
@@ -114,6 +135,8 @@ export class KashClient {
    * `503 ROUTE_DISABLED` until the market creation API launches.
    */
   readonly marketRequests: MarketRequestsClient;
+  /** User keys: the agent social API, one field per area. */
+  readonly social: SocialClient;
 
   /**
    * The validated, normalised config — exposed read-only for
@@ -123,15 +146,6 @@ export class KashClient {
    */
   readonly config: Readonly<KashClientConfig>;
 
-  /**
-   * How this client reaches the API: its transport, and how `baseUrl` was
-   * chosen, which {@link withConfig} carries over unless it sets `baseUrl`.
-   */
-  private readonly connection: {
-    readonly http: KashHttpClient;
-    readonly baseUrlSource: BaseUrlSource;
-  };
-
   constructor(config: KashClientConfigInput = {}) {
     const { merged, baseUrlSource } = applyEnvDefaults(config);
     const parsed = kashClientConfigSchema.safeParse(merged);
@@ -140,10 +154,11 @@ export class KashClient {
     }
     this.config = Object.freeze({ ...parsed.data });
     const http = new KashHttpClient(parsed.data);
-    this.connection = {
+    const connection: Connection = {
       http,
       baseUrlSource: INHERITED_BASE_URL_SOURCE.get(config) ?? baseUrlSource,
     };
+    CONNECTIONS.set(this.config, connection);
     this.markets = new MarketsClient(http);
     this.trades = new TradesClient(http);
     this.redemptions = new RedemptionsClient(http);
@@ -155,7 +170,7 @@ export class KashClient {
     this.apiKeys = new ApiKeysClient(http);
     this.accounts = new AccountsClient(http, {
       hasApiKey: parsed.data.apiKey !== undefined,
-      baseUrlSource: this.connection.baseUrlSource,
+      baseUrlSource: connection.baseUrlSource,
     });
     this.balance = new BalanceClient(http);
     this.withdrawals = new WithdrawalsClient(http);
@@ -163,6 +178,7 @@ export class KashClient {
     this.partnerAccounts = new PartnerAccountsClient(http);
     this.marketConversations = new MarketConversationsClient(http);
     this.marketRequests = new MarketRequestsClient(http);
+    this.social = new SocialClient(http);
   }
 
   /**
@@ -186,7 +202,7 @@ export class KashClient {
     // explicit: keep the original's source unless the override sets one.
     INHERITED_BASE_URL_SOURCE.set(
       next,
-      overrides.baseUrl === undefined ? this.connection.baseUrlSource : 'explicit'
+      overrides.baseUrl === undefined ? connectionOf(this).baseUrlSource : 'explicit'
     );
     return new KashClient(next);
   }
@@ -213,7 +229,7 @@ export class KashClient {
   ): Promise<HealthCheckResult> {
     const startedAt = Date.now();
     try {
-      const result = await this.connection.http.request({
+      const result = await connectionOf(this).http.request({
         path: '/health',
         method: 'GET',
         schema: healthCheckResponseSchema,

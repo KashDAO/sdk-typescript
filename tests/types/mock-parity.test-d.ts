@@ -47,7 +47,10 @@ type Subclients =
   | 'deposits'
   | 'partnerAccounts'
   | 'marketConversations'
-  | 'marketRequests';
+  | 'marketRequests'
+  | 'social';
+
+type SocialAreas = keyof KashClient['social'];
 
 describe('MockKashClient parameter parity with KashClient', () => {
   it('every shared method takes the same parameters', () => {
@@ -58,6 +61,12 @@ describe('MockKashClient parameter parity with KashClient', () => {
       ParamsFit<
         KashClient['partnerAccounts']['withdrawals'],
         MockKashClient['partnerAccounts']['withdrawals']
+      >
+    >().toEqualTypeOf<true>();
+    expectTypeOf<
+      ParamsFit<
+        KashClient['social']['messages']['support'],
+        MockKashClient['social']['messages']['support']
       >
     >().toEqualTypeOf<true>();
   });
@@ -71,6 +80,24 @@ describe('MockKashClient parameter parity with KashClient', () => {
         KashClient['partnerAccounts']['withdrawals'],
         MockKashClient['partnerAccounts']['withdrawals']
       >
+    >().toEqualTypeOf<never>();
+    expectTypeOf<
+      Missing<
+        KashClient['social']['messages']['support'],
+        MockKashClient['social']['messages']['support']
+      >
+    >().toEqualTypeOf<never>();
+  });
+
+  it('each social area of the mock has every real method, with its parameters', () => {
+    type Real = KashClient['social'];
+    type Mock = MockKashClient['social'];
+    expectTypeOf<keyof Mock>().toEqualTypeOf<keyof Real>();
+    expectTypeOf<
+      { [A in SocialAreas]: ParamsFit<Real[A], Mock[A]> }[SocialAreas]
+    >().toEqualTypeOf<true>();
+    expectTypeOf<
+      { [A in SocialAreas]: Missing<Real[A], Mock[A]> }[SocialAreas]
     >().toEqualTypeOf<never>();
   });
 });

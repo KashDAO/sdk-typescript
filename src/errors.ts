@@ -649,7 +649,7 @@ export type ProblemDetailsLike = {
   readonly [extension: string]: unknown;
 };
 
-export type ClassifyHttpErrorInput = {
+type ClassifyHttpErrorInput = {
   readonly status: number;
   readonly problem: ProblemDetailsLike;
   readonly requestId?: string | undefined;

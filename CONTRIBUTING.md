@@ -73,7 +73,7 @@ Requires Node 22+ and pnpm 9+.
 - **Tests cover both happy path AND error paths.** Mock the boundary
   (`fetch`); never mock the SDK's own internals.
 - **Lifecycle hooks must be exception-safe.** A throwing logger must not
-  break the request path — see `safeFire` in `src/internal/http.ts`.
+  break the request path — see `safeFire` in `src/internal/request-hooks.ts`.
 
 ## Workflow
 
@@ -129,10 +129,10 @@ public entry has its own cap in `package.json#size-limit`, measured the way
 a consumer's bundler ships it — minified, then brotli-compressed, with `zod`
 excluded as an external:
 
-| Entry                  | Cap   |
-| ---------------------- | ----- |
-| `@kashdao/sdk`         | 24 KB |
-| `@kashdao/sdk/testing` | 9 KB  |
+| Entry                  | Cap     |
+| ---------------------- | ------- |
+| `@kashdao/sdk`         | 27 KB   |
+| `@kashdao/sdk/testing` | 16.5 KB |
 
 `pnpm size` fails when an entry exceeds its cap, and the release script
 (`scripts/publish.sh`) refuses to publish until it passes. If your change
